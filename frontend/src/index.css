@@ -1,0 +1,14 @@
+@import "tailwindcss";
+
+@theme {
+  --color-agri-900: #143627;
+  --color-agri-800: #1b4332;
+  --color-agri-700: #2d6a4f;
+  --color-agri-100: #e8f3ed;
+  --color-surface: #f8f9f5;
+  --color-ink: #1e293b;
+  --color-ink-muted: #475569;
+  --color-gold-600: #a67c1e;
+  --color-gold-500: #c59b27;
+  --color-gold-100: #faf3dc;
+}
