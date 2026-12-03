@@ -7,6 +7,7 @@ import {
 
 const publicNavLinks = [
   { to: '/', label: 'Home', end: true },
+  { to: '/directory', label: 'Directory', end: false },
   { to: '/market-prices', label: 'Market Prices', end: false },
   { to: '/marketplace', label: 'Marketplace', end: false },
   { to: '/how-it-works', label: 'How It Works', end: false },
@@ -26,6 +27,7 @@ export function Layout() {
   const navLinks = user
     ? [
         { to: getDashboardPathForRole(user.role), label: 'Dashboard', end: true },
+        { to: '/directory', label: 'Directory', end: false },
         { to: '/market-prices', label: 'Market Prices', end: false },
         { to: '/marketplace', label: 'Marketplace', end: false },
         { to: '/profile', label: 'Profile', end: false },

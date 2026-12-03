@@ -5,7 +5,9 @@ import { JwtModule } from '@nestjs/jwt';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AuthModule } from './auth/auth.module';
+import { CropsModule } from './crops/crops.module';
 import { HealthModule } from './health/health.module';
+import { MandisModule } from './mandis/mandis.module';
 import { UsersModule } from './users/users.module';
 
 @Module({
@@ -42,6 +44,8 @@ import { UsersModule } from './users/users.module';
     HealthModule,
     UsersModule,
     AuthModule,
+    CropsModule,
+    MandisModule,
   ],
   providers: [
     {

@@ -106,6 +106,74 @@ export interface AdminUpdateUserPayload {
   role?: UserRole;
 }
 
+export interface CropUnit {
+  id: number;
+  cropId: number;
+  unitCode: string;
+  unitLabel: string;
+  baseUnitFactor: string;
+}
+
+export interface Crop {
+  id: number;
+  nameEn: string;
+  nameUr: string | null;
+  category: string;
+  active: boolean;
+  units: CropUnit[];
+}
+
+export interface Mandi {
+  id: number;
+  name: string;
+  city: string;
+  district: string;
+  address: string | null;
+  latitude: string | null;
+  longitude: string | null;
+  active: boolean;
+}
+
+export interface CreateCropPayload {
+  nameEn: string;
+  nameUr?: string;
+  category: string;
+  active?: boolean;
+}
+
+export interface UpdateCropPayload {
+  nameEn?: string;
+  nameUr?: string;
+  category?: string;
+  active?: boolean;
+}
+
+export interface CreateCropUnitPayload {
+  unitCode: string;
+  unitLabel: string;
+  baseUnitFactor: number;
+}
+
+export interface CreateMandiPayload {
+  name: string;
+  city: string;
+  district: string;
+  address?: string;
+  latitude?: number;
+  longitude?: number;
+  active?: boolean;
+}
+
+export interface UpdateMandiPayload {
+  name?: string;
+  city?: string;
+  district?: string;
+  address?: string;
+  latitude?: number;
+  longitude?: number;
+  active?: boolean;
+}
+
 const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL?.replace(/\/$/, '') || '/api/v1';
 
@@ -246,6 +314,78 @@ export const apiClient = {
 
   adminUpdateUserStatus: (id: number, payload: AdminUpdateUserPayload) =>
     request<UserProfile>(`/admin/users/${id}/status`, {
+      method: 'PATCH',
+      auth: true,
+      body: JSON.stringify(payload),
+    }),
+
+  getCrops: (params?: { search?: string; category?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.search) qs.set('search', params.search);
+    if (params?.category) qs.set('category', params.category);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return request<Crop[]>(`/crops${suffix}`);
+  },
+
+  adminGetCrops: (params?: { search?: string; category?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.search) qs.set('search', params.search);
+    if (params?.category) qs.set('category', params.category);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return request<Crop[]>(`/admin/crops${suffix}`, { auth: true });
+  },
+
+  adminCreateCrop: (payload: CreateCropPayload) =>
+    request<Crop>('/admin/crops', {
+      method: 'POST',
+      auth: true,
+      body: JSON.stringify(payload),
+    }),
+
+  adminUpdateCrop: (id: number, payload: UpdateCropPayload) =>
+    request<Crop>(`/admin/crops/${id}`, {
+      method: 'PATCH',
+      auth: true,
+      body: JSON.stringify(payload),
+    }),
+
+  adminAddCropUnit: (cropId: number, payload: CreateCropUnitPayload) =>
+    request<CropUnit>(`/admin/crops/${cropId}/units`, {
+      method: 'POST',
+      auth: true,
+      body: JSON.stringify(payload),
+    }),
+
+  getMandis: (params?: {
+    search?: string;
+    city?: string;
+    district?: string;
+  }) => {
+    const qs = new URLSearchParams();
+    if (params?.search) qs.set('search', params.search);
+    if (params?.city) qs.set('city', params.city);
+    if (params?.district) qs.set('district', params.district);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return request<Mandi[]>(`/mandis${suffix}`);
+  },
+
+  adminGetMandis: (params?: { search?: string; district?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.search) qs.set('search', params.search);
+    if (params?.district) qs.set('district', params.district);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return request<Mandi[]>(`/admin/mandis${suffix}`, { auth: true });
+  },
+
+  adminCreateMandi: (payload: CreateMandiPayload) =>
+    request<Mandi>('/admin/mandis', {
+      method: 'POST',
+      auth: true,
+      body: JSON.stringify(payload),
+    }),
+
+  adminUpdateMandi: (id: number, payload: UpdateMandiPayload) =>
+    request<Mandi>(`/admin/mandis/${id}`, {
       method: 'PATCH',
       auth: true,
       body: JSON.stringify(payload),
