@@ -13,6 +13,7 @@ import { UserRole } from '../common/enums/user.enums';
 import { CropUnit } from '../crops/entities/crop-unit.entity';
 import { Crop } from '../crops/entities/crop.entity';
 import { Mandi } from '../mandis/entities/mandi.entity';
+import { PriceAlertsService } from '../price-alerts/price-alerts.service';
 import { User } from '../users/entities/user.entity';
 import { AuditLog } from './entities/audit-log.entity';
 import {
@@ -160,6 +161,7 @@ export class WfpSyncService implements OnModuleInit, OnModuleDestroy {
     private readonly auditLogsRepository: Repository<AuditLog>,
     @InjectRepository(User)
     private readonly usersRepository: Repository<User>,
+    private readonly priceAlertsService: PriceAlertsService,
   ) {}
 
   onModuleInit(): void {
@@ -396,6 +398,19 @@ export class WfpSyncService implements OnModuleInit, OnModuleDestroy {
         }),
       );
       insertedCount++;
+
+      await this.priceAlertsService
+        .evaluateAlertsForVerifiedPrice({
+          cropId: crop.id,
+          cropNameEn: crop.nameEn,
+          mandiId: mandi.id,
+          mandiName: mandi.name,
+          mandiCity: mandi.city,
+          normalizedPricePerKg: priceVal,
+        })
+        .catch(() => {
+          // non-blocking alert evaluation
+        });
     }
 
     await this.auditLogsRepository.save(
@@ -583,6 +598,21 @@ export class WfpSyncService implements OnModuleInit, OnModuleDestroy {
         }),
       );
       importedCount++;
+
+      if (autoVerify) {
+        await this.priceAlertsService
+          .evaluateAlertsForVerifiedPrice({
+            cropId: crop.id,
+            cropNameEn: crop.nameEn,
+            mandiId: mandi.id,
+            mandiName: mandi.name,
+            mandiCity: mandi.city,
+            normalizedPricePerKg: perKg,
+          })
+          .catch(() => {
+            // non-blocking alert evaluation
+          });
+      }
     }
 
     await this.auditLogsRepository.save(

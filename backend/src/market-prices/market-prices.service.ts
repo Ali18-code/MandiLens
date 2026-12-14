@@ -297,22 +297,29 @@ export class MarketPricesService {
     qb.orderBy('mp.observedAt', 'DESC').addOrderBy('mp.createdAt', 'DESC');
 
     const rows = await qb.getMany();
-    const views = rows.map((row) => this.toView(row));
+    let views = rows.map((row) => this.toView(row));
 
-    if (!query.latestOnly) {
-      return views;
-    }
-
-    const seen = new Set<string>();
-    const latest: MarketPriceView[] = [];
-    for (const item of views) {
-      const key = `${item.cropId}:${item.mandiId}:${item.grade.toLowerCase()}`;
-      if (!seen.has(key)) {
-        seen.add(key);
-        latest.push(item);
+    if (query.latestOnly) {
+      const seen = new Set<string>();
+      const latest: MarketPriceView[] = [];
+      for (const item of views) {
+        const key = `${item.cropId}:${item.mandiId}:${item.grade.toLowerCase()}`;
+        if (!seen.has(key)) {
+          seen.add(key);
+          latest.push(item);
+        }
       }
+      views = latest;
     }
-    return latest;
+
+    if (query.limit) {
+      const safeLimit = Math.min(200, Math.max(1, query.limit));
+      const safePage = Math.max(1, query.page ?? 1);
+      const start = (safePage - 1) * safeLimit;
+      return views.slice(start, start + safeLimit);
+    }
+
+    return views;
   }
 
   async listReporterObservations(
@@ -335,7 +342,14 @@ export class MarketPricesService {
     this.applyFilters(qb, query);
     qb.orderBy('mp.createdAt', 'DESC');
     const rows = await qb.getMany();
-    return rows.map((row) => this.toView(row));
+    const views = rows.map((row) => this.toView(row));
+    if (query.limit) {
+      const safeLimit = Math.min(200, Math.max(1, query.limit));
+      const safePage = Math.max(1, query.page ?? 1);
+      const start = (safePage - 1) * safeLimit;
+      return views.slice(start, start + safeLimit);
+    }
+    return views;
   }
 
   async getHistory(query: PriceHistoryQueryDto): Promise<MarketPriceView[]> {

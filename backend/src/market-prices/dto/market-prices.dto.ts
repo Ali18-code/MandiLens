@@ -105,6 +105,18 @@ export class ListMarketPricesQueryDto {
   @Transform(({ value }) => value === 'true' || value === true)
   @IsBoolean()
   latestOnly?: boolean;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @IsPositive()
+  page?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @IsPositive()
+  limit?: number;
 }
 
 export class PriceHistoryQueryDto {
