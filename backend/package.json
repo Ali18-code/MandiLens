@@ -12,7 +12,9 @@
     "migration:generate": "npm run typeorm -- migration:generate",
     "migration:run": "npm run typeorm -- migration:run",
     "migration:revert": "npm run typeorm -- migration:revert",
-    "seed": "ts-node -r tsconfig-paths/register src/database/seed.ts"
+    "seed": "ts-node -r tsconfig-paths/register src/database/seed.ts",
+    "test": "node -r ts-node/register -r tsconfig-paths/register --test test/profit-engine.unit.spec.ts test/offer-rules.unit.spec.ts",
+    "test:integration": "node -r ts-node/register -r tsconfig-paths/register --test test/api.integration.spec.ts"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.1",

@@ -77,3 +77,39 @@ export class RefreshTokenDto {
   @MinLength(10)
   refreshToken: string;
 }
+
+export class ChangePasswordDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(72)
+  currentPassword: string;
+
+  @IsString()
+  @MinLength(8)
+  @MaxLength(72)
+  newPassword: string;
+}
+
+export class ForgotPasswordDto {
+  @IsString()
+  @MinLength(3)
+  @MaxLength(191)
+  identifier: string;
+}
+
+export class ResetPasswordDto {
+  @IsString()
+  @MinLength(3)
+  @MaxLength(191)
+  identifier: string;
+
+  @IsString()
+  @MinLength(6)
+  @MaxLength(6)
+  code: string;
+
+  @IsString()
+  @MinLength(8)
+  @MaxLength(72)
+  newPassword: string;
+}

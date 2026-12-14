@@ -1,0 +1,17 @@
+{
+  "name": "MandiLens — Pakistan Agricultural Market Intelligence",
+  "short_name": "MandiLens",
+  "description": "Compare verified All-Pakistan mandi prices, calculate net selling proceeds after transport & commission, track daily/weekly trends, and trade directly.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0e1613",
+  "theme_color": "#1b4332",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

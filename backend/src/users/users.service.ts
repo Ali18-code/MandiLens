@@ -11,9 +11,11 @@ import {
   AdminListUsersDto,
   AdminUpdateUserStatusDto,
 } from './dto/admin-users.dto';
+import { CreateSavedItemDto } from './dto/saved-item.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { BuyerProfile } from './entities/buyer-profile.entity';
 import { FarmerProfile } from './entities/farmer-profile.entity';
+import { SavedItemKind, UserSavedItem } from './entities/user-saved-item.entity';
 import { User } from './entities/user.entity';
 
 @Injectable()
@@ -25,6 +27,8 @@ export class UsersService {
     private readonly farmerProfilesRepository: Repository<FarmerProfile>,
     @InjectRepository(BuyerProfile)
     private readonly buyerProfilesRepository: Repository<BuyerProfile>,
+    @InjectRepository(UserSavedItem)
+    private readonly savedItemsRepository: Repository<UserSavedItem>,
     private readonly dataSource: DataSource,
   ) {}
 
@@ -202,5 +206,59 @@ export class UsersService {
     });
 
     return this.findByIdWithProfile(targetUserId);
+  }
+
+  async listSavedItems(userId: number, kind?: SavedItemKind) {
+    const where: { userId: number; kind?: SavedItemKind } = { userId };
+    if (kind) where.kind = kind;
+    const rows = await this.savedItemsRepository.find({
+      where,
+      order: { createdAt: 'DESC' },
+      take: 20,
+    });
+    return rows.map((r) => ({
+      id: r.id,
+      kind: r.kind,
+      label: r.label,
+      payload: r.payload,
+      createdAt: r.createdAt.toISOString(),
+    }));
+  }
+
+  async createSavedItem(userId: number, dto: CreateSavedItemDto) {
+    const count = await this.savedItemsRepository.count({
+      where: { userId, kind: dto.kind },
+    });
+    if (count >= 20) {
+      throw new BadRequestException(
+        'Saved items limit reached (20). Delete an older item first.',
+      );
+    }
+    const saved = await this.savedItemsRepository.save(
+      this.savedItemsRepository.create({
+        userId,
+        kind: dto.kind,
+        label: dto.label.trim(),
+        payload: dto.payload,
+      }),
+    );
+    return {
+      id: saved.id,
+      kind: saved.kind,
+      label: saved.label,
+      payload: saved.payload,
+      createdAt: saved.createdAt.toISOString(),
+    };
+  }
+
+  async deleteSavedItem(userId: number, itemId: number) {
+    const existing = await this.savedItemsRepository.findOne({
+      where: { id: itemId, userId },
+    });
+    if (!existing) {
+      throw new NotFoundException('Saved item not found');
+    }
+    await this.savedItemsRepository.remove(existing);
+    return { deleted: true };
   }
 }

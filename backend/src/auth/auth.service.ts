@@ -9,7 +9,8 @@ import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { InjectRepository } from '@nestjs/typeorm';
 import * as bcrypt from 'bcryptjs';
-import { DataSource, Repository } from 'typeorm';
+import { randomInt } from 'crypto';
+import { DataSource, IsNull, Repository } from 'typeorm';
 import {
   PreferredLanguage,
   UserRole,
@@ -20,7 +21,15 @@ import { BuyerProfile } from '../users/entities/buyer-profile.entity';
 import { FarmerProfile } from '../users/entities/farmer-profile.entity';
 import { User } from '../users/entities/user.entity';
 import { UsersService } from '../users/users.service';
-import { LoginDto, RefreshTokenDto, RegisterDto } from './dto/auth.dto';
+import {
+  ChangePasswordDto,
+  ForgotPasswordDto,
+  LoginDto,
+  RefreshTokenDto,
+  RegisterDto,
+  ResetPasswordDto,
+} from './dto/auth.dto';
+import { PasswordResetToken } from './entities/password-reset-token.entity';
 
 export interface AuthResponse {
   accessToken: string;
@@ -40,6 +49,8 @@ export class AuthService {
   constructor(
     @InjectRepository(User)
     private readonly usersRepository: Repository<User>,
+    @InjectRepository(PasswordResetToken)
+    private readonly resetTokensRepository: Repository<PasswordResetToken>,
     private readonly usersService: UsersService,
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService,
@@ -206,6 +217,142 @@ export class AuthService {
       { refreshTokenHash: null },
     );
     return { message: 'Signed out successfully' };
+  }
+
+  async changePassword(
+    userId: number,
+    dto: ChangePasswordDto,
+  ): Promise<{ message: string }> {
+    if (dto.currentPassword === dto.newPassword) {
+      throw new BadRequestException(
+        'New password must be different from your current password',
+      );
+    }
+
+    const userWithSecret = await this.usersRepository
+      .createQueryBuilder('user')
+      .addSelect('user.passwordHash')
+      .where('user.id = :id', { id: userId })
+      .getOne();
+
+    if (!userWithSecret) {
+      throw new UnauthorizedException('User account not found');
+    }
+
+    const matches = await bcrypt.compare(
+      dto.currentPassword,
+      userWithSecret.passwordHash,
+    );
+    if (!matches) {
+      throw new UnauthorizedException('Current password is incorrect');
+    }
+
+    const newHash = await bcrypt.hash(
+      dto.newPassword,
+      AuthService.BCRYPT_ROUNDS,
+    );
+    await this.usersRepository.update(
+      { id: userId },
+      { passwordHash: newHash },
+    );
+    return { message: 'Password updated successfully' };
+  }
+
+  async requestPasswordReset(
+    dto: ForgotPasswordDto,
+  ): Promise<{ message: string; expiresInMinutes: number; demoResetCode?: string }> {
+    const raw = dto.identifier.trim();
+    const isEmail = raw.includes('@');
+    const user = await this.usersRepository.findOne({
+      where: isEmail ? { email: raw.toLowerCase() } : { phone: raw },
+    });
+
+    // Always return generic message to avoid user enumeration
+    if (!user || user.status !== UserStatus.ACTIVE) {
+      return {
+        message:
+          'If an active account matches that email or phone, a 6-digit reset code has been generated.',
+        expiresInMinutes: 15,
+      };
+    }
+
+    // Invalidate any previous unused reset codes for this user
+    await this.resetTokensRepository.update(
+      { userId: user.id, usedAt: IsNull() },
+      { usedAt: new Date() },
+    );
+
+    const code = String(randomInt(100000, 1000000));
+    const codeHash = await bcrypt.hash(code, AuthService.BCRYPT_ROUNDS);
+    const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
+
+    await this.resetTokensRepository.save(
+      this.resetTokensRepository.create({
+        userId: user.id,
+        codeHash,
+        expiresAt,
+        usedAt: null,
+      }),
+    );
+
+    const isProd = this.configService.get<string>('NODE_ENV') === 'production';
+    return {
+      message:
+        'A 6-digit password reset code has been generated and is valid for 15 minutes.',
+      expiresInMinutes: 15,
+      ...(isProd ? {} : { demoResetCode: code }),
+    };
+  }
+
+  async resetPassword(dto: ResetPasswordDto): Promise<{ message: string }> {
+    const raw = dto.identifier.trim();
+    const isEmail = raw.includes('@');
+    const user = await this.usersRepository.findOne({
+      where: isEmail ? { email: raw.toLowerCase() } : { phone: raw },
+    });
+
+    if (!user || user.status !== UserStatus.ACTIVE) {
+      throw new BadRequestException('Invalid or expired reset code');
+    }
+
+    const latestToken = await this.resetTokensRepository.findOne({
+      where: { userId: user.id, usedAt: IsNull() },
+      order: { createdAt: 'DESC' },
+    });
+
+    if (!latestToken || latestToken.expiresAt.getTime() < Date.now()) {
+      throw new BadRequestException('Reset code has expired; request a new one');
+    }
+
+    const codeValid = await bcrypt.compare(
+      dto.code.trim(),
+      latestToken.codeHash,
+    );
+    if (!codeValid) {
+      throw new BadRequestException('Invalid reset code');
+    }
+
+    const newHash = await bcrypt.hash(
+      dto.newPassword,
+      AuthService.BCRYPT_ROUNDS,
+    );
+
+    await this.dataSource.transaction(async (manager) => {
+      await manager.update(
+        User,
+        { id: user.id },
+        { passwordHash: newHash, refreshTokenHash: null },
+      );
+      await manager.update(
+        PasswordResetToken,
+        { id: latestToken.id },
+        { usedAt: new Date() },
+      );
+    });
+
+    return {
+      message: 'Password reset successfully. You can now sign in with your new password.',
+    };
   }
 
   private async issueAndStoreTokens(

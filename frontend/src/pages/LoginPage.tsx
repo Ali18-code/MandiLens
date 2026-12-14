@@ -1,11 +1,14 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { useToast } from '../components/ToastContext';
 import {
   getDashboardPathForRole,
   useAuth,
 } from '../features/auth/AuthContext';
+import { useI18n, type TranslationKey } from '../i18n/I18nContext';
+import { apiClient } from '../services/apiClient';
 
-type AuthMode = 'login' | 'register';
+type AuthMode = 'login' | 'register' | 'reset';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PHONE_ALLOWED_REGEX = /^\+?[0-9\s-]+$/;
@@ -21,36 +24,42 @@ function isValidPhone(value: string): boolean {
   return digits.length >= 10 && digits.length <= 15;
 }
 
-function validateLoginFields(identifier: string, password: string) {
+function validateLoginFields(
+  identifier: string,
+  password: string,
+  t: (k: TranslationKey) => string,
+) {
   const errors: { identifier?: string; password?: string } = {};
   const trimmedId = identifier.trim();
 
   if (!trimmedId) {
-    errors.identifier = 'Email or phone number is required.';
+    errors.identifier = t('valIdRequired');
   } else if (trimmedId.includes('@')) {
     if (!isValidEmail(trimmedId)) {
-      errors.identifier = 'Enter a valid email address (e.g. farmer@example.com).';
+      errors.identifier = t('valEmailInvalid');
     }
   } else if (!isValidPhone(trimmedId)) {
-    errors.identifier =
-      'Enter a valid email address or 10–15 digit phone number (e.g. 03001234567).';
+    errors.identifier = t('valIdInvalid');
   }
 
   if (!password) {
-    errors.password = 'Password is required.';
+    errors.password = t('valPasswordRequired');
   } else if (password.length < 8) {
-    errors.password = 'Password must be at least 8 characters.';
+    errors.password = t('valPasswordMin');
   }
 
   return errors;
 }
 
-function validateRegisterFields(fields: {
-  name: string;
-  email: string;
-  phone: string;
-  password: string;
-}) {
+function validateRegisterFields(
+  fields: {
+    name: string;
+    email: string;
+    phone: string;
+    password: string;
+  },
+  t: (k: TranslationKey) => string,
+) {
   const errors: {
     name?: string;
     email?: string;
@@ -64,31 +73,29 @@ function validateRegisterFields(fields: {
   const trimmedPhone = fields.phone.trim();
 
   if (!trimmedName) {
-    errors.name = 'Full name is required.';
+    errors.name = t('valNameRequired');
   } else if (trimmedName.length < 2) {
-    errors.name = 'Full name must be at least 2 characters.';
-  } else if (trimmedName.length > 120) {
-    errors.name = 'Full name must be 120 characters or fewer.';
+    errors.name = t('valNameMin');
   }
 
   if (!trimmedEmail && !trimmedPhone) {
-    errors.contact = 'Provide at least an email address or a phone number.';
+    errors.contact = t('valContactRequired');
   }
 
   if (trimmedEmail && !isValidEmail(trimmedEmail)) {
-    errors.email = 'Enter a valid email address.';
+    errors.email = t('valEmailInvalid');
   }
 
   if (trimmedPhone && !isValidPhone(trimmedPhone)) {
-    errors.phone = 'Enter a valid 10–15 digit phone number (e.g. 03001234567).';
+    errors.phone = t('valPhoneInvalid');
   }
 
   if (!fields.password) {
-    errors.password = 'Password is required.';
+    errors.password = t('valPasswordRequired');
   } else if (fields.password.length < 8) {
-    errors.password = 'Password must be at least 8 characters.';
+    errors.password = t('valPasswordMin');
   } else if (fields.password.length > 72) {
-    errors.password = 'Password must be 72 characters or fewer.';
+    errors.password = t('valPasswordMax');
   }
 
   return errors;
@@ -108,6 +115,8 @@ function inputClassName(hasError: boolean, isValid: boolean): string {
 
 export function LoginPage() {
   const { user, login, register } = useAuth();
+  const { showToast } = useToast();
+  const { t, lang } = useI18n();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -117,11 +126,16 @@ export function LoginPage() {
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [submitted, setSubmitted] = useState(false);
 
-  // Login fields
   const [identifier, setIdentifier] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
 
-  // Register fields
+  const [resetIdentifier, setResetIdentifier] = useState('');
+  const [resetCode, setResetCode] = useState('');
+  const [resetNewPassword, setResetNewPassword] = useState('');
+  const [resetStep, setResetStep] = useState<'request' | 'confirm'>('request');
+  const [resetInfo, setResetInfo] = useState<string | null>(null);
+  const [demoResetCode, setDemoResetCode] = useState<string | null>(null);
+
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
@@ -133,19 +147,17 @@ export function LoginPage() {
   const [businessType, setBusinessType] = useState('');
 
   const loginErrors = useMemo(
-    () => validateLoginFields(identifier, loginPassword),
-    [identifier, loginPassword],
+    () => validateLoginFields(identifier, loginPassword, t),
+    [identifier, loginPassword, t],
   );
 
   const registerErrors = useMemo(
     () =>
-      validateRegisterFields({
-        name,
-        email,
-        phone,
-        password: registerPassword,
-      }),
-    [name, email, phone, registerPassword],
+      validateRegisterFields(
+        { name, email, phone, password: registerPassword },
+        t,
+      ),
+    [name, email, phone, registerPassword, t],
   );
 
   if (user) {
@@ -174,9 +186,7 @@ export function LoginPage() {
     setSubmitted(true);
     setError(null);
 
-    if (Object.keys(loginErrors).length > 0) {
-      return;
-    }
+    if (Object.keys(loginErrors).length > 0) return;
 
     setSubmitting(true);
     try {
@@ -197,9 +207,7 @@ export function LoginPage() {
     setSubmitted(true);
     setError(null);
 
-    if (Object.keys(registerErrors).length > 0) {
-      return;
-    }
+    if (Object.keys(registerErrors).length > 0) return;
 
     setSubmitting(true);
     try {
@@ -209,6 +217,7 @@ export function LoginPage() {
         phone: phone.trim() || undefined,
         password: registerPassword,
         role,
+        preferredLanguage: lang,
         district: district.trim() || undefined,
         farmName: role === 'farmer' ? farmName.trim() || undefined : undefined,
         businessName:
@@ -225,13 +234,12 @@ export function LoginPage() {
   };
 
   const showContactError = Boolean(
-    registerErrors.contact &&
-      (submitted || (touched.email && touched.phone)),
+    registerErrors.contact && (submitted || (touched.email && touched.phone)),
   );
 
   return (
     <div className="mx-auto max-w-lg">
-      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs sm:p-8">
+      <div className="card-3d rounded-2xl border border-slate-200 bg-white p-6 sm:p-8">
         <div className="flex rounded-lg bg-slate-100 p-1">
           <button
             type="button"
@@ -242,7 +250,7 @@ export function LoginPage() {
                 : 'text-ink-muted hover:text-ink'
             }`}
           >
-            Sign In
+            {t('authSignIn')}
           </button>
           <button
             type="button"
@@ -253,7 +261,7 @@ export function LoginPage() {
                 : 'text-ink-muted hover:text-ink'
             }`}
           >
-            Create Account
+            {t('authCreateAccount')}
           </button>
         </div>
 
@@ -277,11 +285,12 @@ export function LoginPage() {
                 htmlFor="login-identifier"
                 className="block text-sm font-medium text-ink"
               >
-                Email or Phone
+                {t('authEmailOrPhone')}
               </label>
               <input
                 id="login-identifier"
                 type="text"
+                dir="ltr"
                 value={identifier}
                 aria-invalid={showError('identifier', loginErrors.identifier)}
                 aria-describedby={
@@ -294,7 +303,7 @@ export function LoginPage() {
                   markTouched('identifier');
                 }}
                 onBlur={() => markTouched('identifier')}
-                placeholder="farmer@example.com or 03001234567"
+                placeholder="farmer@example.com / 03001234567"
                 className={inputClassName(
                   showError('identifier', loginErrors.identifier),
                   Boolean(touched.identifier && !loginErrors.identifier),
@@ -315,11 +324,12 @@ export function LoginPage() {
                 htmlFor="login-password"
                 className="block text-sm font-medium text-ink"
               >
-                Password
+                {t('authPassword')}
               </label>
               <input
                 id="login-password"
                 type="password"
+                dir="ltr"
                 value={loginPassword}
                 aria-invalid={showError('loginPassword', loginErrors.password)}
                 aria-describedby={
@@ -347,14 +357,199 @@ export function LoginPage() {
               )}
             </div>
 
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('reset');
+                  setResetStep('request');
+                  setResetIdentifier(identifier);
+                  setResetCode('');
+                  setResetNewPassword('');
+                  setResetInfo(null);
+                  setDemoResetCode(null);
+                  setError(null);
+                }}
+                className="text-xs font-semibold text-agri-700 hover:underline"
+              >
+                {lang === 'ur' ? 'پاس ورڈ بھول گئے؟' : 'Forgot password?'}
+              </button>
+            </div>
+
             <button
               type="submit"
               disabled={submitting}
-              className="w-full rounded-lg bg-agri-800 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-agri-700 disabled:opacity-60"
+              className="btn-3d w-full rounded-lg bg-agri-800 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-agri-700 disabled:opacity-60"
             >
-              {submitting ? 'Signing in...' : 'Sign In'}
+              {submitting ? t('authSigningIn') : t('authSignIn')}
             </button>
           </form>
+        ) : mode === 'reset' ? (
+          <div className="mt-6 space-y-4">
+            <div>
+              <h2 className="text-base font-bold text-ink">
+                {lang === 'ur' ? 'پاس ورڈ ری سیٹ کریں' : 'Reset Password'}
+              </h2>
+              <p className="mt-0.5 text-xs text-ink-muted">
+                {lang === 'ur'
+                  ? 'اپنا ای میل یا فون نمبر درج کریں تاکہ 6 ہندسوں کا ری سیٹ کوڈ حاصل کریں۔'
+                  : 'Enter your registered email or phone number to receive a 6-digit reset code.'}
+              </p>
+            </div>
+
+            {resetInfo && (
+              <div className="rounded-lg border border-agri-700/30 bg-agri-100 px-3.5 py-2.5 text-xs text-agri-900">
+                <p>{resetInfo}</p>
+                {demoResetCode && (
+                  <p dir="ltr" className="mt-1 font-mono font-bold">
+                    Dev Reset Code: {demoResetCode}
+                  </p>
+                )}
+              </div>
+            )}
+
+            {resetStep === 'request' ? (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setError(null);
+                  setSubmitting(true);
+                  try {
+                    const res = await apiClient.forgotPassword(
+                      resetIdentifier.trim(),
+                    );
+                    setResetInfo(res.message);
+                    setDemoResetCode(res.demoResetCode ?? null);
+                    setResetStep('confirm');
+                  } catch (err) {
+                    setError(
+                      err instanceof Error
+                        ? err.message
+                        : 'Unable to request password reset.',
+                    );
+                  } finally {
+                    setSubmitting(false);
+                  }
+                }}
+                className="space-y-4"
+              >
+                <div>
+                  <label
+                    htmlFor="reset-id"
+                    className="block text-sm font-medium text-ink"
+                  >
+                    {t('authEmailOrPhone')}
+                  </label>
+                  <input
+                    id="reset-id"
+                    type="text"
+                    dir="ltr"
+                    required
+                    value={resetIdentifier}
+                    onChange={(e) => setResetIdentifier(e.target.value)}
+                    placeholder="farmer@mandilens.demo"
+                    className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-agri-700 focus:outline-none"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="btn-3d w-full rounded-lg bg-agri-800 px-4 py-2.5 text-sm font-semibold text-white hover:bg-agri-700 disabled:opacity-60"
+                >
+                  {submitting
+                    ? '...'
+                    : lang === 'ur'
+                      ? 'ری سیٹ کوڈ حاصل کریں'
+                      : 'Send 6-Digit Reset Code'}
+                </button>
+              </form>
+            ) : (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setError(null);
+                  setSubmitting(true);
+                  try {
+                    const res = await apiClient.resetPassword({
+                      identifier: resetIdentifier.trim(),
+                      code: resetCode.trim(),
+                      newPassword: resetNewPassword,
+                    });
+                    showToast(res.message, 'success');
+                    setIdentifier(resetIdentifier.trim());
+                    setMode('login');
+                  } catch (err) {
+                    setError(
+                      err instanceof Error
+                        ? err.message
+                        : 'Unable to reset password.',
+                    );
+                  } finally {
+                    setSubmitting(false);
+                  }
+                }}
+                className="space-y-4"
+              >
+                <div>
+                  <label
+                    htmlFor="reset-code"
+                    className="block text-sm font-medium text-ink"
+                  >
+                    {lang === 'ur' ? '6 ہندسوں کا کوڈ' : '6-Digit Reset Code'}
+                  </label>
+                  <input
+                    id="reset-code"
+                    type="text"
+                    dir="ltr"
+                    required
+                    minLength={6}
+                    maxLength={6}
+                    value={resetCode}
+                    onChange={(e) => setResetCode(e.target.value)}
+                    placeholder="123456"
+                    className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 font-mono text-sm tracking-widest focus:border-agri-700 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="reset-new-pwd"
+                    className="block text-sm font-medium text-ink"
+                  >
+                    {t('authPasswordMin')}
+                  </label>
+                  <input
+                    id="reset-new-pwd"
+                    type="password"
+                    dir="ltr"
+                    required
+                    minLength={8}
+                    value={resetNewPassword}
+                    onChange={(e) => setResetNewPassword(e.target.value)}
+                    className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-agri-700 focus:outline-none"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="btn-3d w-full rounded-lg bg-agri-800 px-4 py-2.5 text-sm font-semibold text-white hover:bg-agri-700 disabled:opacity-60"
+                >
+                  {submitting
+                    ? '...'
+                    : lang === 'ur'
+                      ? 'نیا پاس ورڈ محفوظ کریں'
+                      : 'Confirm New Password'}
+                </button>
+              </form>
+            )}
+
+            <button
+              type="button"
+              onClick={() => switchMode('login')}
+              className="w-full text-center text-xs font-semibold text-ink-muted hover:text-ink"
+            >
+              {lang === 'ur' ? 'سائن ان پر واپس جائیں' : 'Back to Sign In'}
+            </button>
+          </div>
         ) : (
           <form
             noValidate
@@ -363,7 +558,7 @@ export function LoginPage() {
           >
             <div>
               <span className="block text-sm font-medium text-ink">
-                I am registering as
+                {t('authRegisterAs')}
               </span>
               <div className="mt-1.5 grid grid-cols-2 gap-3">
                 {(['farmer', 'buyer'] as const).map((option) => (
@@ -371,19 +566,18 @@ export function LoginPage() {
                     key={option}
                     type="button"
                     onClick={() => setRole(option)}
-                    className={`rounded-lg border px-4 py-2.5 text-sm font-semibold capitalize transition-colors ${
+                    className={`rounded-lg border px-4 py-2.5 text-sm font-semibold transition-colors ${
                       role === option
                         ? 'border-agri-800 bg-agri-100 text-agri-800'
                         : 'border-slate-300 bg-white text-ink-muted hover:bg-slate-50'
                     }`}
                   >
-                    {option}
+                    {option === 'farmer' ? t('roleFarmer') : t('roleBuyer')}
                   </button>
                 ))}
               </div>
               <p className="mt-1 text-xs text-ink-muted">
-                Market reporter and administrator accounts are assigned by an
-                admin.
+                {t('authAdminAssignedNote')}
               </p>
             </div>
 
@@ -392,7 +586,7 @@ export function LoginPage() {
                 htmlFor="reg-name"
                 className="block text-sm font-medium text-ink"
               >
-                Full Name
+                {t('authFullName')}
               </label>
               <input
                 id="reg-name"
@@ -432,19 +626,15 @@ export function LoginPage() {
                     htmlFor="reg-email"
                     className="block text-sm font-medium text-ink"
                   >
-                    Email
+                    {t('authEmail')}
                   </label>
                   <input
                     id="reg-email"
                     type="email"
                     value={email}
                     aria-invalid={
-                      showError('email', registerErrors.email) || showContactError
-                    }
-                    aria-describedby={
-                      showError('email', registerErrors.email)
-                        ? 'reg-email-error'
-                        : undefined
+                      showError('email', registerErrors.email) ||
+                      showContactError
                     }
                     onChange={(e) => {
                       setEmail(e.target.value);
@@ -456,17 +646,12 @@ export function LoginPage() {
                       showError('email', registerErrors.email) ||
                         showContactError,
                       Boolean(
-                        touched.email &&
-                          email.trim() &&
-                          !registerErrors.email,
+                        touched.email && email.trim() && !registerErrors.email,
                       ),
                     )}
                   />
                   {showError('email', registerErrors.email) && (
-                    <p
-                      id="reg-email-error"
-                      className="mt-1 text-xs font-medium text-red-600"
-                    >
+                    <p className="mt-1 text-xs font-medium text-red-600">
                       {registerErrors.email}
                     </p>
                   )}
@@ -477,19 +662,15 @@ export function LoginPage() {
                     htmlFor="reg-phone"
                     className="block text-sm font-medium text-ink"
                   >
-                    Phone
+                    {t('authPhone')}
                   </label>
                   <input
                     id="reg-phone"
                     type="tel"
                     value={phone}
                     aria-invalid={
-                      showError('phone', registerErrors.phone) || showContactError
-                    }
-                    aria-describedby={
-                      showError('phone', registerErrors.phone)
-                        ? 'reg-phone-error'
-                        : undefined
+                      showError('phone', registerErrors.phone) ||
+                      showContactError
                     }
                     onChange={(e) => {
                       setPhone(e.target.value);
@@ -501,17 +682,12 @@ export function LoginPage() {
                       showError('phone', registerErrors.phone) ||
                         showContactError,
                       Boolean(
-                        touched.phone &&
-                          phone.trim() &&
-                          !registerErrors.phone,
+                        touched.phone && phone.trim() && !registerErrors.phone,
                       ),
                     )}
                   />
                   {showError('phone', registerErrors.phone) && (
-                    <p
-                      id="reg-phone-error"
-                      className="mt-1 text-xs font-medium text-red-600"
-                    >
+                    <p className="mt-1 text-xs font-medium text-red-600">
                       {registerErrors.phone}
                     </p>
                   )}
@@ -529,7 +705,7 @@ export function LoginPage() {
                 htmlFor="reg-district"
                 className="block text-sm font-medium text-ink"
               >
-                District / City
+                {t('authDistrict')}
               </label>
               <input
                 id="reg-district"
@@ -547,14 +723,13 @@ export function LoginPage() {
                   htmlFor="reg-farm"
                   className="block text-sm font-medium text-ink"
                 >
-                  Farm Name (Optional)
+                  {t('authFarmName')}
                 </label>
                 <input
                   id="reg-farm"
                   type="text"
                   value={farmName}
                   onChange={(e) => setFarmName(e.target.value)}
-                  placeholder="Green Valley Farms"
                   className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-agri-700 focus:outline-none"
                 />
               </div>
@@ -565,14 +740,13 @@ export function LoginPage() {
                     htmlFor="reg-business"
                     className="block text-sm font-medium text-ink"
                   >
-                    Business Name
+                    {t('authBusinessName')}
                   </label>
                   <input
                     id="reg-business"
                     type="text"
                     value={businessName}
                     onChange={(e) => setBusinessName(e.target.value)}
-                    placeholder="Punjab Grain Traders"
                     className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-agri-700 focus:outline-none"
                   />
                 </div>
@@ -581,14 +755,13 @@ export function LoginPage() {
                     htmlFor="reg-btype"
                     className="block text-sm font-medium text-ink"
                   >
-                    Business Type
+                    {t('authBusinessType')}
                   </label>
                   <input
                     id="reg-btype"
                     type="text"
                     value={businessType}
                     onChange={(e) => setBusinessType(e.target.value)}
-                    placeholder="Wholesaler, Mill, Exporter"
                     className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-agri-700 focus:outline-none"
                   />
                 </div>
@@ -600,21 +773,17 @@ export function LoginPage() {
                 htmlFor="reg-password"
                 className="block text-sm font-medium text-ink"
               >
-                Password (min. 8 characters)
+                {t('authPasswordMin')}
               </label>
               <input
                 id="reg-password"
                 type="password"
+                dir="ltr"
                 value={registerPassword}
                 aria-invalid={showError(
                   'registerPassword',
                   registerErrors.password,
                 )}
-                aria-describedby={
-                  showError('registerPassword', registerErrors.password)
-                    ? 'reg-password-error'
-                    : 'reg-password-hint'
-                }
                 onChange={(e) => {
                   setRegisterPassword(e.target.value);
                   markTouched('registerPassword');
@@ -628,17 +797,14 @@ export function LoginPage() {
                 )}
               />
               {showError('registerPassword', registerErrors.password) ? (
-                <p
-                  id="reg-password-error"
-                  className="mt-1 text-xs font-medium text-red-600"
-                >
+                <p className="mt-1 text-xs font-medium text-red-600">
                   {registerErrors.password}
                 </p>
               ) : (
-                <p id="reg-password-hint" className="mt-1 text-xs text-ink-muted">
+                <p className="mt-1 text-xs text-ink-muted">
                   {registerPassword.length === 0
-                    ? 'Use at least 8 characters.'
-                    : `${registerPassword.length} characters — looks good.`}
+                    ? t('authPasswordHintEmpty')
+                    : `${registerPassword.length} ${t('authPasswordHintGood')}`}
                 </p>
               )}
             </div>
@@ -646,9 +812,9 @@ export function LoginPage() {
             <button
               type="submit"
               disabled={submitting}
-              className="w-full rounded-lg bg-agri-800 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-agri-700 disabled:opacity-60"
+              className="btn-3d w-full rounded-lg bg-agri-800 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-agri-700 disabled:opacity-60"
             >
-              {submitting ? 'Creating account...' : 'Create Account'}
+              {submitting ? t('authCreatingAccount') : t('authCreateAccount')}
             </button>
           </form>
         )}

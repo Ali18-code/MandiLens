@@ -1,5 +1,8 @@
+import { Lock } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
+import { useToast } from '../components/ToastContext';
 import { useAuth } from '../features/auth/AuthContext';
+import { useI18n } from '../i18n/I18nContext';
 import {
   apiClient,
   type PreferredLanguage,
@@ -8,6 +11,18 @@ import {
 
 export function ProfilePage() {
   const { user, refreshUser } = useAuth();
+  const { showToast } = useToast();
+  const { lang, setLang, t } = useI18n();
+
+  // Change password state
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [changingPwd, setChangingPwd] = useState(false);
+  const [pwdMessage, setPwdMessage] = useState<{
+    kind: 'success' | 'error';
+    text: string;
+  } | null>(null);
 
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
@@ -83,8 +98,9 @@ export function ProfilePage() {
 
     try {
       await apiClient.updateMe(payload);
+      setLang(preferredLanguage);
       await refreshUser();
-      setMessage({ kind: 'success', text: 'Profile updated successfully.' });
+      setMessage({ kind: 'success', text: t('profileSaved') });
     } catch (err) {
       setMessage({
         kind: 'error',
@@ -95,18 +111,58 @@ export function ProfilePage() {
     }
   };
 
+  const handleChangePassword = async (e: FormEvent) => {
+    e.preventDefault();
+    setPwdMessage(null);
+    if (newPassword.length < 8) {
+      setPwdMessage({ kind: 'error', text: t('valPasswordMin') });
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPwdMessage({
+        kind: 'error',
+        text:
+          lang === 'ur'
+            ? 'نیا پاس ورڈ اور تصدیقی پاس ورڈ ایک جیسے نہیں ہیں۔'
+            : 'New password and confirmation do not match.',
+      });
+      return;
+    }
+    setChangingPwd(true);
+    try {
+      await apiClient.changePassword({ currentPassword, newPassword });
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      const okMsg =
+        lang === 'ur'
+          ? 'پاس ورڈ کامیابی سے تبدیل ہو گیا۔'
+          : 'Password updated successfully.';
+      setPwdMessage({ kind: 'success', text: okMsg });
+      showToast(okMsg, 'success');
+    } catch (err) {
+      setPwdMessage({
+        kind: 'error',
+        text:
+          err instanceof Error ? err.message : 'Unable to change password.',
+      });
+    } finally {
+      setChangingPwd(false);
+    }
+  };
+
   return (
     <div className="mx-auto max-w-2xl space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-6 shadow-xs">
         <div>
-          <h1 className="text-2xl font-bold text-ink">My Profile</h1>
+          <h1 className="text-2xl font-bold text-ink">{t('profileTitle')}</h1>
           <p className="mt-1 text-sm text-ink-muted">
-            {user.email || user.phone}
+            <span dir="ltr">{user.email || user.phone}</span>
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
           <span className="rounded-full bg-agri-100 px-3 py-1 text-xs font-semibold capitalize text-agri-800">
-            Role: {user.role}
+            {t('profileRoleLabel')}: {user.role}
           </span>
           <span className="rounded-full bg-gold-100 px-3 py-1 text-xs font-semibold capitalize text-gold-600">
             {user.verificationStatus}
@@ -137,7 +193,7 @@ export function ProfilePage() {
               htmlFor="profile-name"
               className="block text-sm font-medium text-ink"
             >
-              Full Name
+              {t('authFullName')}
             </label>
             <input
               id="profile-name"
@@ -154,7 +210,7 @@ export function ProfilePage() {
               htmlFor="profile-phone"
               className="block text-sm font-medium text-ink"
             >
-              Phone Number
+              {t('authPhone')}
             </label>
             <input
               id="profile-phone"
@@ -171,7 +227,7 @@ export function ProfilePage() {
             htmlFor="profile-lang"
             className="block text-sm font-medium text-ink"
           >
-            Preferred Language
+            {t('profileLangLabel')}
           </label>
           <select
             id="profile-lang"
@@ -188,14 +244,16 @@ export function ProfilePage() {
 
         {user.role === 'farmer' && (
           <div className="space-y-4 border-t border-slate-200 pt-5">
-            <h2 className="text-base font-semibold text-ink">Farmer Details</h2>
+            <h2 className="text-base font-semibold text-ink">
+              {t('profileFarmerDetails')}
+            </h2>
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
                 <label
                   htmlFor="farm-name"
                   className="block text-sm font-medium text-ink"
                 >
-                  Farm Name
+                  {t('authFarmName')}
                 </label>
                 <input
                   id="farm-name"
@@ -210,7 +268,7 @@ export function ProfilePage() {
                   htmlFor="farm-district"
                   className="block text-sm font-medium text-ink"
                 >
-                  District / City
+                  {t('authDistrict')}
                 </label>
                 <input
                   id="farm-district"
@@ -226,7 +284,7 @@ export function ProfilePage() {
                 htmlFor="farm-address"
                 className="block text-sm font-medium text-ink"
               >
-                Area / Address
+                {t('profileAddress')}
               </label>
               <input
                 id="farm-address"
@@ -243,21 +301,23 @@ export function ProfilePage() {
                 onChange={(e) => setShowPhonePublicly(e.target.checked)}
                 className="h-4 w-4 rounded border-slate-300 text-agri-800"
               />
-              Allow verified buyers to see my phone number on public listings
+              {t('profileFarmerPhoneOpt')}
             </label>
           </div>
         )}
 
         {user.role === 'buyer' && (
           <div className="space-y-4 border-t border-slate-200 pt-5">
-            <h2 className="text-base font-semibold text-ink">Buyer Details</h2>
+            <h2 className="text-base font-semibold text-ink">
+              {t('profileBuyerDetails')}
+            </h2>
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
                 <label
                   htmlFor="buyer-business"
                   className="block text-sm font-medium text-ink"
                 >
-                  Business Name
+                  {t('authBusinessName')}
                 </label>
                 <input
                   id="buyer-business"
@@ -272,7 +332,7 @@ export function ProfilePage() {
                   htmlFor="buyer-type"
                   className="block text-sm font-medium text-ink"
                 >
-                  Business Type
+                  {t('authBusinessType')}
                 </label>
                 <input
                   id="buyer-type"
@@ -288,7 +348,7 @@ export function ProfilePage() {
                 htmlFor="buyer-district"
                 className="block text-sm font-medium text-ink"
               >
-                District / City
+                {t('authDistrict')}
               </label>
               <input
                 id="buyer-district"
@@ -305,7 +365,7 @@ export function ProfilePage() {
                 onChange={(e) => setShowPhonePublicly(e.target.checked)}
                 className="h-4 w-4 rounded border-slate-300 text-agri-800"
               />
-              Show my phone number to farmers when submitting offers
+              {t('profileBuyerPhoneOpt')}
             </label>
           </div>
         )}
@@ -314,11 +374,112 @@ export function ProfilePage() {
           <button
             type="submit"
             disabled={saving}
-            className="rounded-lg bg-agri-800 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-agri-700 disabled:opacity-60"
+            className="btn-3d rounded-lg bg-agri-800 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-agri-700 disabled:opacity-60"
           >
-            {saving ? 'Saving...' : 'Save Changes'}
+            {saving ? t('profileSaving') : t('profileSave')}
           </button>
         </div>
+      </form>
+
+      {/* Security: Change Password */}
+      <form
+        onSubmit={(e) => void handleChangePassword(e)}
+        className="space-y-4 rounded-xl border border-slate-200 bg-white p-6 shadow-xs"
+      >
+        <div>
+          <h2 className="flex items-center gap-2 text-base font-bold text-ink">
+            <Lock className="h-4 w-4 text-agri-700" />
+            <span>
+              {lang === 'ur' ? 'پاس ورڈ تبدیل کریں' : 'Change Password'}
+            </span>
+          </h2>
+          <p className="mt-0.5 text-xs text-ink-muted">
+            {lang === 'ur'
+              ? 'اپنے اکاؤنٹ کی حفاظت کے لیے کم از کم 8 حروف کا مضبوط پاس ورڈ استعمال کریں۔'
+              : 'Update your account password using at least 8 characters.'}
+          </p>
+        </div>
+
+        {pwdMessage && (
+          <div
+            role="status"
+            className={`rounded-lg border px-4 py-3 text-sm ${
+              pwdMessage.kind === 'success'
+                ? 'border-agri-700/30 bg-agri-100 text-agri-900'
+                : 'border-red-200 bg-red-50 text-red-800'
+            }`}
+          >
+            {pwdMessage.text}
+          </div>
+        )}
+
+        <div className="grid items-end gap-4 sm:grid-cols-3">
+          <div>
+            <label
+              htmlFor="pwd-current"
+              className="block text-xs font-medium text-ink"
+            >
+              {lang === 'ur' ? 'موجودہ پاس ورڈ' : 'Current Password'}
+            </label>
+            <input
+              id="pwd-current"
+              type="password"
+              dir="ltr"
+              required
+              value={currentPassword}
+              onChange={(e) => setCurrentPassword(e.target.value)}
+              className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-agri-700 focus:outline-none"
+            />
+          </div>
+          <div>
+            <label
+              htmlFor="pwd-new"
+              className="block text-xs font-medium text-ink"
+            >
+              {lang === 'ur' ? 'نیا پاس ورڈ' : 'New Password'}
+            </label>
+            <input
+              id="pwd-new"
+              type="password"
+              dir="ltr"
+              required
+              minLength={8}
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-agri-700 focus:outline-none"
+            />
+          </div>
+          <div>
+            <label
+              htmlFor="pwd-confirm"
+              className="block text-xs font-medium text-ink"
+            >
+              {lang === 'ur' ? 'نئے پاس ورڈ کی تصدیق' : 'Confirm New Password'}
+            </label>
+            <input
+              id="pwd-confirm"
+              type="password"
+              dir="ltr"
+              required
+              minLength={8}
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-agri-700 focus:outline-none"
+            />
+          </div>
+        </div>
+
+        <button
+          type="submit"
+          disabled={changingPwd}
+          className="rounded-lg border border-agri-800 px-4 py-2 text-xs font-semibold text-agri-800 transition-colors hover:bg-agri-100 disabled:opacity-60"
+        >
+          {changingPwd
+            ? t('profileSaving')
+            : lang === 'ur'
+              ? 'پاس ورڈ اپڈیٹ کریں'
+              : 'Update Password'}
+        </button>
       </form>
     </div>
   );

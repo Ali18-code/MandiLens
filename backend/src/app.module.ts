@@ -7,8 +7,16 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { AuthModule } from './auth/auth.module';
 import { CropsModule } from './crops/crops.module';
 import { HealthModule } from './health/health.module';
+import { ListingsModule } from './listings/listings.module';
 import { MandisModule } from './mandis/mandis.module';
+import { MarketPricesModule } from './market-prices/market-prices.module';
+import { NotificationsModule } from './notifications/notifications.module';
+import { OffersModule } from './offers/offers.module';
+import { PriceAlertsModule } from './price-alerts/price-alerts.module';
+import { ProfitEngineModule } from './profit-engine/profit-engine.module';
+import { ReportsModule } from './reports/reports.module';
 import { UsersModule } from './users/users.module';
+import { WeatherModule } from './weather/weather.module';
 
 @Module({
   imports: [
@@ -46,6 +54,14 @@ import { UsersModule } from './users/users.module';
     AuthModule,
     CropsModule,
     MandisModule,
+    MarketPricesModule,
+    ProfitEngineModule,
+    ListingsModule,
+    OffersModule,
+    NotificationsModule,
+    PriceAlertsModule,
+    WeatherModule,
+    ReportsModule,
   ],
   providers: [
     {
