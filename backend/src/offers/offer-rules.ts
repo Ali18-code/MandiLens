@@ -1,6 +1,11 @@
 import { OfferStatus } from './entities/offer.entity';
 
-export type OfferAction = 'accept' | 'reject' | 'counter' | 'withdraw';
+export type OfferAction =
+  | 'accept'
+  | 'reject'
+  | 'counter'
+  | 'withdraw'
+  | 'complete';
 
 export interface TransitionCheckInput {
   currentStatus: OfferStatus;
@@ -19,7 +24,7 @@ export interface TransitionCheckResult {
 }
 
 const TERMINAL_STATUSES = new Set<OfferStatus>([
-  OfferStatus.ACCEPTED,
+  OfferStatus.COMPLETED,
   OfferStatus.REJECTED,
   OfferStatus.WITHDRAWN,
   OfferStatus.EXPIRED,
@@ -68,6 +73,23 @@ export function validateOfferTransition(
     return {
       allowed: false,
       reason: `Offer is already ${currentStatus} and cannot be modified`,
+    };
+  }
+
+  if (currentStatus === OfferStatus.ACCEPTED) {
+    if (action === 'complete') {
+      return { allowed: true, nextStatus: OfferStatus.COMPLETED };
+    }
+    return {
+      allowed: false,
+      reason: 'Accepted offers can only be marked as completed',
+    };
+  }
+
+  if (action === 'complete') {
+    return {
+      allowed: false,
+      reason: 'Only an accepted offer can be marked as completed',
     };
   }
 

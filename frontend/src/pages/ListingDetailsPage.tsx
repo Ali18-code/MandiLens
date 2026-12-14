@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useAuth } from '../features/auth/AuthContext';
+import { TrustBadgePanel } from '../features/trust/TrustBadgePanel';
 import { useI18n } from '../i18n/I18nContext';
 import {
   apiClient,
@@ -306,6 +307,11 @@ export function ListingDetailsPage() {
               </div>
             </dl>
           </div>
+
+          <TrustBadgePanel
+            userId={listing.farmerId}
+            reportTarget={{ targetType: 'listing', targetId: listing.id }}
+          />
         </section>
 
         <section className="rounded-2xl border border-slate-200 bg-white p-6 lg:col-span-5">

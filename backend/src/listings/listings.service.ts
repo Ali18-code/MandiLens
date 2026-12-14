@@ -11,6 +11,7 @@ import { join } from 'path';
 import { Repository } from 'typeorm';
 import { CropUnit } from '../crops/entities/crop-unit.entity';
 import { Crop } from '../crops/entities/crop.entity';
+import { AuditLog } from '../market-prices/entities/audit-log.entity';
 import { Offer } from '../offers/entities/offer.entity';
 import {
   CreateListingDto,
@@ -79,6 +80,8 @@ export class ListingsService {
     private readonly cropUnitsRepository: Repository<CropUnit>,
     @InjectRepository(Offer)
     private readonly offersRepository: Repository<Offer>,
+    @InjectRepository(AuditLog)
+    private readonly auditLogsRepository: Repository<AuditLog>,
   ) {}
 
   async searchPublished(query: ListListingsQueryDto): Promise<ListingView[]> {
@@ -309,6 +312,46 @@ export class ListingsService {
 
     listing.status = dto.status;
     await this.listingsRepository.save(listing);
+    const updated = await this.buildBaseQuery()
+      .where('listing.id = :id', { id: listingId })
+      .getOneOrFail();
+    return this.toView(updated, true);
+  }
+
+  async listAllAdminListings(): Promise<ListingView[]> {
+    const rows = await this.buildBaseQuery()
+      .orderBy('listing.createdAt', 'DESC')
+      .take(100)
+      .getMany();
+    return rows.map((r) => this.toView(r, true));
+  }
+
+  async adminModerateStatus(
+    adminId: number,
+    listingId: number,
+    dto: UpdateListingStatusDto,
+  ): Promise<ListingView> {
+    const listing = await this.buildBaseQuery()
+      .where('listing.id = :id', { id: listingId })
+      .getOne();
+    if (!listing) {
+      throw new NotFoundException('Crop listing not found');
+    }
+
+    const previousStatus = listing.status;
+    listing.status = dto.status;
+    await this.listingsRepository.save(listing);
+
+    await this.auditLogsRepository.save(
+      this.auditLogsRepository.create({
+        actorId: adminId,
+        action: 'LISTING_MODERATED',
+        entityType: 'crop_listing',
+        entityId: listing.id,
+        metadata: { previousStatus, newStatus: dto.status },
+      }),
+    );
+
     const updated = await this.buildBaseQuery()
       .where('listing.id = :id', { id: listingId })
       .getOneOrFail();

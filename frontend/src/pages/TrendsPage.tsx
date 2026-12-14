@@ -1,4 +1,4 @@
-import { TrendingUp } from 'lucide-react';
+import { Activity, TrendingUp } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
@@ -19,6 +19,7 @@ import {
   apiClient,
   type Crop,
   type MarketPriceObservation,
+  type SupplyDemandItem,
 } from '../services/apiClient';
 
 type TrendSection = 'day' | 'week' | 'range';
@@ -79,8 +80,13 @@ export function TrendsPage() {
   const [customTo, setCustomTo] = useState('');
 
   const [rows, setRows] = useState<MarketPriceObservation[]>([]);
+  const [supplyDemand, setSupplyDemand] = useState<SupplyDemandItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    void apiClient.getSupplyDemand().then(setSupplyDemand).catch(() => {});
+  }, []);
 
   useEffect(() => {
     void apiClient
@@ -327,6 +333,67 @@ export function TrendsPage() {
 
     return stats.sort((a, b) => b.deltaPct - a.deltaPct);
   }, [section, rangeRows, rows, multiplier, selectedDay, weekEnd]);
+
+  // Transparent 30-day statistical trend projection with uncertainty band (non-guaranteed estimate)
+  const trendProjection = useMemo(() => {
+    if (rows.length < 3) return null;
+    const byDate = new Map<string, number[]>();
+    for (const r of rows) {
+      const d = r.observedAt.slice(0, 10);
+      const arr = byDate.get(d) ?? [];
+      arr.push(r.normalizedPricePerKg * multiplier);
+      byDate.set(d, arr);
+    }
+    const pts = [...byDate.entries()]
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([date, vals]) => ({
+        t: new Date(`${date}T00:00:00Z`).getTime() / 86_400_000,
+        y: vals.reduce((s, v) => s + v, 0) / vals.length,
+        date,
+      }));
+    if (pts.length < 3) return null;
+
+    const n = pts.length;
+    const t0 = pts[0].t;
+    const xs = pts.map((p) => p.t - t0);
+    const ys = pts.map((p) => p.y);
+    const meanX = xs.reduce((a, b) => a + b, 0) / n;
+    const meanY = ys.reduce((a, b) => a + b, 0) / n;
+    let num = 0;
+    let den = 0;
+    for (let i = 0; i < n; i++) {
+      num += (xs[i] - meanX) * (ys[i] - meanY);
+      den += (xs[i] - meanX) ** 2;
+    }
+    const slopePerDay = den > 0 ? num / den : 0;
+    const intercept = meanY - slopePerDay * meanX;
+    const residuals = xs.map((x, i) => ys[i] - (intercept + slopePerDay * x));
+    const stdErr = Math.sqrt(
+      residuals.reduce((s, r) => s + r * r, 0) / Math.max(1, n - 2),
+    );
+    const lastX = xs[n - 1];
+    const latestAvg = Math.round(ys[n - 1]);
+    const projected30d = Math.max(
+      1,
+      Math.round(intercept + slopePerDay * (lastX + 30)),
+    );
+    const band = Math.max(Math.round(latestAvg * 0.03), Math.round(stdErr * 1.28));
+    const low = Math.max(1, projected30d - band);
+    const high = projected30d + band;
+    const changePct =
+      latestAvg > 0
+        ? Math.round(((projected30d - latestAvg) / latestAvg) * 1000) / 10
+        : 0;
+    return {
+      latestAvg,
+      projected30d,
+      low,
+      high,
+      changePct,
+      pointsUsed: n,
+      latestDate: pts[n - 1].date,
+    };
+  }, [rows, multiplier]);
 
   const selectedCrop = crops.find((c) => c.id === Number(cropId));
   const selectedCropLabel =
@@ -774,6 +841,131 @@ export function TrendsPage() {
                       ))}
                     </LineChart>
                   </ResponsiveContainer>
+                </div>
+              )}
+            </section>
+          )}
+
+          {/* Statistical 30-Day Price Outlook & Marketplace Supply/Demand */}
+          {(trendProjection || supplyDemand.length > 0) && (
+            <section className="grid gap-4 lg:grid-cols-2">
+              {trendProjection && (
+                <div className="rounded-2xl border border-slate-200 bg-white p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="flex items-center gap-2 text-base font-bold text-ink">
+                      <TrendingUp className="h-4 w-4 text-agri-700" />
+                      <span>
+                        {lang === 'ur'
+                          ? '30 دن کا شماریاتی رجحان (غیر یقینی حد کے ساتھ)'
+                          : '30-Day Statistical Trend Outlook (Estimate Only)'}
+                      </span>
+                    </h3>
+                    <span
+                      dir="ltr"
+                      className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                        trendProjection.changePct > 0
+                          ? 'bg-agri-100 text-agri-800'
+                          : trendProjection.changePct < 0
+                            ? 'bg-red-100 text-red-700'
+                            : 'bg-slate-100 text-ink-muted'
+                      }`}
+                    >
+                      {trendProjection.changePct > 0 ? '+' : ''}
+                      {trendProjection.changePct}%
+                    </span>
+                  </div>
+                  <div className="mt-3 grid grid-cols-3 gap-2 rounded-xl bg-surface p-3 text-xs">
+                    <div>
+                      <p className="text-ink-muted">
+                        {lang === 'ur' ? 'حالیہ اوسط' : 'Latest Avg'}
+                      </p>
+                      <p className="mt-0.5 font-bold tabular-nums text-ink">
+                        <span dir="ltr">
+                          PKR {trendProjection.latestAvg.toLocaleString()}
+                        </span>
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-ink-muted">
+                        {lang === 'ur' ? 'ممکنہ حد (کم)' : 'Low Band'}
+                      </p>
+                      <p className="mt-0.5 font-bold tabular-nums text-ink-muted">
+                        <span dir="ltr">
+                          PKR {trendProjection.low.toLocaleString()}
+                        </span>
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-ink-muted">
+                        {lang === 'ur' ? 'ممکنہ حد (زیادہ)' : 'High Band'}
+                      </p>
+                      <p className="mt-0.5 font-bold tabular-nums text-agri-800">
+                        <span dir="ltr">
+                          PKR {trendProjection.high.toLocaleString()}
+                        </span>
+                      </p>
+                    </div>
+                  </div>
+                  <p className="mt-2.5 text-[11px] leading-relaxed text-ink-muted">
+                    {lang === 'ur'
+                      ? `گزشتہ ${trendProjection.pointsUsed} تصدیق شدہ تاریخوں (${trendProjection.latestDate} تک) کے لکیری رجحان پر مبنی تخمینہ۔ یہ کوئی ضمانت نہیں — حقیقی منڈی ریٹ موسم اور طلب کے مطابق بدل سکتے ہیں۔`
+                      : `Linear trend extrapolation across ${trendProjection.pointsUsed} verified historical dates (through ${trendProjection.latestDate}) with ±80% residual uncertainty band. Estimate only — not a price guarantee.`}
+                  </p>
+                </div>
+              )}
+
+              {supplyDemand.length > 0 && (
+                <div className="rounded-2xl border border-slate-200 bg-white p-5">
+                  <h3 className="flex items-center gap-2 text-base font-bold text-ink">
+                    <Activity className="h-4 w-4 text-agri-700" />
+                    <span>
+                      {lang === 'ur'
+                        ? 'مارکیٹ پلیس طلب اور رسد انٹیلی جنس'
+                        : 'Marketplace Supply & Demand Intelligence'}
+                    </span>
+                  </h3>
+                  <p className="mt-0.5 text-xs text-ink-muted">
+                    {lang === 'ur'
+                      ? 'دستیاب کسان فہرستوں اور فعال خریدار پیشکشوں کا موازنہ'
+                      : 'Live comparison of published farmer supply vs. active buyer offers'}
+                  </p>
+                  <div className="mt-3 space-y-2">
+                    {supplyDemand.slice(0, 4).map((sd) => (
+                      <div
+                        key={sd.cropId}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-surface px-3 py-2 text-xs"
+                      >
+                        <div>
+                          <p className="font-bold text-ink">
+                            {lang === 'ur' && sd.cropNameUr
+                              ? sd.cropNameUr
+                              : sd.cropNameEn}
+                          </p>
+                          <p className="text-[11px] text-ink-muted">
+                            {lang === 'ur' ? 'رسد:' : 'Supply:'}{' '}
+                            <span dir="ltr" className="font-semibold text-ink">
+                              {sd.availableSupplyMaunds} maunds ({sd.activeListings})
+                            </span>{' '}
+                            &middot; {lang === 'ur' ? 'طلب:' : 'Demand:'}{' '}
+                            <span dir="ltr" className="font-semibold text-agri-800">
+                              {sd.requestedDemandMaunds} maunds ({sd.openBuyerOffers})
+                            </span>
+                          </p>
+                        </div>
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                            sd.signal === 'High Demand'
+                              ? 'bg-agri-100 text-agri-800'
+                              : sd.signal === 'Balanced'
+                                ? 'bg-gold-100 text-gold-600'
+                                : 'bg-slate-200 text-ink-muted'
+                          }`}
+                        >
+                          {sd.signal}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               )}
             </section>

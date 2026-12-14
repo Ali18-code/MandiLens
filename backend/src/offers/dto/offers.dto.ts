@@ -31,7 +31,7 @@ export class CreateOfferDto {
 }
 
 export class RespondOfferDto {
-  @IsIn(['accept', 'reject', 'counter', 'withdraw'])
+  @IsIn(['accept', 'reject', 'counter', 'withdraw', 'complete'])
   action: OfferAction;
 
   @IsOptional()

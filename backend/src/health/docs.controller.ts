@@ -66,7 +66,27 @@ const OPENAPI_SPEC = {
     },
     '/weather': { get: { tags: ['Alerts & Weather'], summary: 'Live Open-Meteo 5-day forecast & harvest/transport advisory for any Pakistan city' } },
     '/notifications': { get: { tags: ['Reports & Notifications'], summary: 'List user notifications & unread count' } },
-    '/admin/reports/overview': { get: { tags: ['Reports & Notifications'], summary: 'Platform-wide KPIs & recent audit logs' } },
+    '/admin/reports/overview': { get: { tags: ['Reports & Notifications'], summary: 'Platform-wide KPIs, top crops/mandis, response time & audit logs' } },
+    '/admin/reports/data-quality': { get: { tags: ['Reports & Notifications'], summary: 'Market data quality monitor (duplicates, anomalies, stale & missing updates)' } },
+    '/reports/farmer-summary': { get: { tags: ['Reports & Notifications'], summary: 'Farmer selling BI, crop performance & inventory count' } },
+    '/reports/buyer-summary': { get: { tags: ['Reports & Notifications'], summary: 'Buyer purchase history, avg price & top suppliers' } },
+    '/reports/supply-demand': { get: { tags: ['Reports & Notifications'], summary: 'Marketplace supply vs buyer demand intelligence per crop' } },
+    '/inventory': {
+      get: { tags: ['Farm Inventory'], summary: 'List farmer crop stock, sold qty & harvest dates' },
+      post: { tags: ['Farm Inventory'], summary: 'Add farm stock lot' },
+    },
+    '/inventory/{id}': {
+      patch: { tags: ['Farm Inventory'], summary: 'Update farm stock or sold quantity' },
+      delete: { tags: ['Farm Inventory'], summary: 'Remove farm stock lot' },
+    },
+    '/trust/score/{userId}': { get: { tags: ['Trust & Verification'], summary: 'Explainable 0-100 Trust Score with full factor breakdown' } },
+    '/trust/reviews/{userId}': { get: { tags: ['Trust & Verification'], summary: 'List verified post-transaction reviews for a user' } },
+    '/trust/reviews': { post: { tags: ['Trust & Verification'], summary: 'Submit 1-5 star review after a completed offer transaction' } },
+    '/trust/disputes': { post: { tags: ['Trust & Verification'], summary: 'Report suspicious listing, user, or transaction dispute' } },
+    '/admin/trust/disputes': { get: { tags: ['Trust & Verification'], summary: 'Admin queue of reported listings & disputes' } },
+    '/admin/trust/disputes/{id}': { patch: { tags: ['Trust & Verification'], summary: 'Admin moderate/resolve a dispute report (audit logged)' } },
+    '/listings/admin/all': { get: { tags: ['Marketplace'], summary: 'Admin view of all crop listings for moderation' } },
+    '/listings/admin/{id}/status': { patch: { tags: ['Marketplace'], summary: 'Admin pause/close suspicious listing (audit logged)' } },
   },
 };
 

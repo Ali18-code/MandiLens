@@ -16,6 +16,7 @@ export enum OfferStatus {
   SUBMITTED = 'submitted',
   COUNTERED = 'countered',
   ACCEPTED = 'accepted',
+  COMPLETED = 'completed',
   REJECTED = 'rejected',
   WITHDRAWN = 'withdrawn',
   EXPIRED = 'expired',
@@ -53,6 +54,9 @@ export class Offer {
 
   @Column({ name: 'last_action_by', type: 'int', unsigned: true })
   lastActionById: number;
+
+  @Column({ name: 'completed_at', type: 'datetime', precision: 6, nullable: true })
+  completedAt: Date | null;
 
   @ManyToOne(() => CropListing, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'listing_id' })

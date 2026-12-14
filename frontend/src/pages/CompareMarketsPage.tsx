@@ -1,4 +1,4 @@
-import { CloudSun, Printer } from 'lucide-react';
+import { CloudSun, Printer, ShieldCheck, TrendingUp } from 'lucide-react';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { WhatsAppLogo } from '../components/BrandIcons';
@@ -1390,7 +1390,93 @@ export function CompareMarketsPage() {
                   </section>
                 )}
 
-                {result.results.map((item) => (
+                {result.results.length >= 2 && (() => {
+                  const bestNet = result.results[0];
+                  const highestHeadline = [...result.results].sort(
+                    (a, b) => b.pricePerUnit - a.pricePerUnit,
+                  )[0];
+                  const runnerUp = result.results[1];
+                  const beatsHigherHeadline =
+                    highestHeadline.mandiId !== bestNet.mandiId;
+                  const netAdvantageVsHeadline = Math.round(
+                    bestNet.netProceeds - highestHeadline.netProceeds,
+                  );
+                  const netAdvantageVsSecond = Math.round(
+                    bestNet.netProceeds - runnerUp.netProceeds,
+                  );
+                  return (
+                    <section className="rounded-2xl border border-agri-700/30 bg-agri-100/60 p-5 shadow-xs">
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div className="space-y-1">
+                          <p className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-agri-800">
+                            <TrendingUp className="h-4 w-4" />
+                            <span>
+                              {beatsHigherHeadline
+                                ? lang === 'ur'
+                                  ? 'زیادہ ریٹ بمقابلہ بہترین خالص منافع'
+                                  : 'Highest Headline Price vs. Best Net Profit'
+                                : lang === 'ur'
+                                  ? 'بہترین فروخت کا فیصلہ'
+                                  : 'Recommended Selling Decision'}
+                            </span>
+                          </p>
+                          <p className="text-sm font-semibold text-ink">
+                            {beatsHigherHeadline ? (
+                              lang === 'ur' ? (
+                                <>
+                                  <strong>{highestHeadline.mandiName}</strong> کا ریٹ سب سے زیادہ ہے (PKR {highestHeadline.pricePerUnit.toLocaleString()}/{result.unit.unitCode})، لیکن اخراجات کے بعد <strong>{bestNet.mandiName}</strong> آپ کو تقریباً{' '}
+                                  <strong className="text-agri-800">PKR {netAdvantageVsHeadline.toLocaleString()}</strong> زیادہ خالص آمدنی دے گی۔
+                                </>
+                              ) : (
+                                <>
+                                  <strong>{highestHeadline.mandiName}</strong> quotes the highest headline rate (PKR {highestHeadline.pricePerUnit.toLocaleString()}/{result.unit.unitCode}), yet after transport &amp; selling expenses <strong>{bestNet.mandiName}</strong> earns an estimated{' '}
+                                  <strong className="text-agri-800">PKR {netAdvantageVsHeadline.toLocaleString()} more net</strong>.
+                                </>
+                              )
+                            ) : lang === 'ur' ? (
+                              <>
+                                <strong>{bestNet.mandiName}</strong> ({bestNet.city}) اس وقت سب سے زیادہ متوقع خالص آمدنی دے رہی ہے — دوسرے نمبر ({runnerUp.city}) کے مقابلے میں{' '}
+                                <strong className="text-agri-800">+PKR {netAdvantageVsSecond.toLocaleString()}</strong> بہتر۔
+                              </>
+                            ) : (
+                              <>
+                                <strong>{bestNet.mandiName}</strong> ({bestNet.city}) delivers the highest estimated net proceeds —{' '}
+                                <strong className="text-agri-800">+PKR {netAdvantageVsSecond.toLocaleString()}</strong> ahead of #2 ({runnerUp.city}).
+                              </>
+                            )}
+                          </p>
+                        </div>
+                      </div>
+                    </section>
+                  );
+                })()}
+
+                {result.results.map((item) => {
+                  const confidenceLevel =
+                    item.verificationStatus === 'verified' &&
+                    !item.isStale &&
+                    item.transportCostKnown
+                      ? 'high'
+                      : item.verificationStatus === 'verified' &&
+                          item.transportCostKnown
+                        ? 'medium'
+                        : 'low';
+                  const confidenceBadge =
+                    confidenceLevel === 'high'
+                      ? {
+                          cls: 'bg-agri-100 text-agri-800',
+                          label: lang === 'ur' ? 'اعلیٰ اعتماد' : 'High Confidence',
+                        }
+                      : confidenceLevel === 'medium'
+                        ? {
+                            cls: 'bg-amber-100 text-amber-800',
+                            label: lang === 'ur' ? 'درمیانہ اعتماد' : 'Medium Confidence',
+                          }
+                        : {
+                            cls: 'bg-red-100 text-red-700',
+                            label: lang === 'ur' ? 'کم اعتماد' : 'Low Confidence',
+                          };
+                  return (
                   <article
                     key={item.mandiId}
                     className={`rounded-2xl border bg-white p-5 shadow-xs ${
@@ -1416,6 +1502,12 @@ export function CompareMarketsPage() {
                           </h3>
                           <span className="rounded-full bg-gold-100 px-2.5 py-0.5 text-xs font-semibold text-gold-600">
                             {t('suitabilityLabel')}: {item.suitability.score}/100
+                          </span>
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${confidenceBadge.cls}`}
+                          >
+                            <ShieldCheck className="h-3 w-3" />
+                            <span>{confidenceBadge.label}</span>
                           </span>
                           <span className="text-xs text-ink-muted">
                             {item.city} &middot; {t('gradeLabel')}: {item.grade}
@@ -1587,7 +1679,8 @@ export function CompareMarketsPage() {
                       ))}
                     </div>
                   </article>
-                ))}
+                  );
+                })}
 
                 <p className="rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-xs text-ink-muted">
                   <strong>{t('importantDisclaimer')}</strong>{' '}

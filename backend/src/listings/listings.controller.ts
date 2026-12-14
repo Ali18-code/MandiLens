@@ -42,6 +42,24 @@ export class ListingsController {
     return this.listingsService.listFarmerListings(user.id);
   }
 
+  @Get('admin/all')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN)
+  listAllAdminListings() {
+    return this.listingsService.listAllAdminListings();
+  }
+
+  @Patch('admin/:id/status')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN)
+  adminModerateStatus(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpdateListingStatusDto,
+  ) {
+    return this.listingsService.adminModerateStatus(user.id, id, dto);
+  }
+
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.FARMER)

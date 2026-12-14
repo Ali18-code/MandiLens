@@ -2,6 +2,7 @@ import { Lock } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { useToast } from '../components/ToastContext';
 import { useAuth } from '../features/auth/AuthContext';
+import { TrustBadgePanel } from '../features/trust/TrustBadgePanel';
 import { useI18n } from '../i18n/I18nContext';
 import {
   apiClient,
@@ -169,6 +170,8 @@ export function ProfilePage() {
           </span>
         </div>
       </div>
+
+      <TrustBadgePanel userId={user.id} />
 
       <form
         onSubmit={(e) => void handleSubmit(e)}

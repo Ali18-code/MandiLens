@@ -373,6 +373,7 @@ export type OfferStatus =
   | 'submitted'
   | 'countered'
   | 'accepted'
+  | 'completed'
   | 'rejected'
   | 'withdrawn'
   | 'expired';
@@ -463,6 +464,7 @@ export interface OfferItem {
   note: string | null;
   status: OfferStatus;
   lastActionById: number;
+  completedAt?: string | null;
   createdAt: string;
   updatedAt: string;
   listing: {
@@ -507,15 +509,22 @@ export interface NotificationsResponse {
 export interface AdminOverviewResponse {
   metrics: {
     totalUsers: number;
+    activeFarmers?: number;
+    activeBuyers?: number;
     activeCrops: number;
     activeMandis: number;
     activeListings: number;
     totalOffers: number;
+    completedOffers?: number;
+    openDisputes?: number;
     pendingPriceReviews: number;
     flaggedPriceReviews: number;
     verifiedPrices: number;
     staleVerifiedPrices: number;
+    avgOfferResponseHours?: number | null;
   };
+  mostListedCrops?: Array<{ cropName: string; count: number }>;
+  mostActiveMandis?: Array<{ mandiName: string; observations: number }>;
   recentAuditLogs: Array<{
     id: number;
     action: string;
@@ -533,7 +542,130 @@ export interface FarmerSummaryResponse {
   totalViews: number;
   totalOffersReceived: number;
   acceptedOffersCount: number;
+  completedOffersCount?: number;
   acceptedOffersTotalPkr: number;
+  inventoryLotsCount?: number;
+  inventoryRemainingCount?: number;
+  cropPerformance?: Array<{
+    cropName: string;
+    unitCode: string;
+    deals: number;
+    totalQty: number;
+    totalRevenuePkr: number;
+    avgPricePerUnit: number;
+  }>;
+}
+
+export interface BuyerSummaryResponse {
+  totalOffersSubmitted: number;
+  activeOffersCount: number;
+  acceptedOffersCount: number;
+  completedOffersCount: number;
+  totalSpendPkr: number;
+  cropPurchases: Array<{
+    cropName: string;
+    unitCode: string;
+    deals: number;
+    totalQty: number;
+    totalSpendPkr: number;
+    avgPricePerUnit: number;
+  }>;
+  topSuppliers: Array<{
+    farmerName: string;
+    deals: number;
+    totalSpendPkr: number;
+  }>;
+}
+
+export interface SupplyDemandItem {
+  cropId: number;
+  cropNameEn: string;
+  cropNameUr: string | null;
+  activeListings: number;
+  availableSupplyKg: number;
+  availableSupplyMaunds: number;
+  openBuyerOffers: number;
+  requestedDemandKg: number;
+  requestedDemandMaunds: number;
+  demandToSupplyRatio: number;
+  signal: 'High Demand' | 'Balanced' | 'High Supply';
+}
+
+export interface DataQualityReport {
+  summary: {
+    totalObservations: number;
+    duplicateGroups: number;
+    priceAnomalies: number;
+    staleVerifiedCount: number;
+    mandisWithData: number;
+    mandisMissingUpdatesCount: number;
+  };
+  duplicates: Array<{ key: string; observationIds: number[]; count: number }>;
+  anomalies: Array<{
+    observationId: number;
+    crop: string;
+    mandi: string;
+    pricePerKg: number;
+    medianPerKg: number;
+    deviationPct: number;
+    status: string;
+  }>;
+  mandisMissingUpdates: Array<{ id: number; name: string; city: string }>;
+}
+
+export interface TrustScoreResponse {
+  userId: number;
+  userName: string;
+  role: UserRole;
+  verificationStatus: VerificationStatus;
+  score: number;
+  tier: 'High Trust' | 'Standard' | 'Needs Attention';
+  completedTransactions: number;
+  reviewCount: number;
+  averageRating: number | null;
+  openDisputes: number;
+  factors: Array<{ label: string; points: number; detail: string }>;
+}
+
+export interface UserReviewItem {
+  id: number;
+  offerId: number;
+  rating: number;
+  comment: string | null;
+  createdAt: string;
+  reviewer: { id: number; name: string; role: string };
+}
+
+export type DisputeStatus = 'open' | 'investigating' | 'resolved' | 'dismissed';
+
+export interface DisputeReportItem {
+  id: number;
+  targetType: 'listing' | 'offer' | 'user';
+  targetId: number;
+  reason: string;
+  details: string | null;
+  status: DisputeStatus;
+  adminNote: string | null;
+  createdAt: string;
+  updatedAt: string;
+  reporter: { id: number; name: string; role: string };
+  resolvedBy: { id: number; name: string } | null;
+}
+
+export interface FarmInventoryItem {
+  id: number;
+  cropId: number;
+  unitId: number;
+  grade: string;
+  totalQuantity: number;
+  soldQuantity: number;
+  remainingQuantity: number;
+  harvestDate: string | null;
+  expectedSellDate: string | null;
+  storageNote: string | null;
+  updatedAt: string;
+  crop: { id: number; nameEn: string; nameUr: string | null };
+  unit: { id: number; unitCode: string; unitLabel: string };
 }
 
 export interface CompareMarketsResponse {
@@ -1023,7 +1155,7 @@ export const apiClient = {
   respondToOffer: (
     offerId: number,
     payload: {
-      action: 'accept' | 'reject' | 'counter' | 'withdraw';
+      action: 'accept' | 'reject' | 'counter' | 'withdraw' | 'complete';
       counterPrice?: number;
       counterQuantity?: number;
       validUntil?: string;
@@ -1083,6 +1215,110 @@ export const apiClient = {
     request<CityWeatherAdvisory>(
       `/weather?city=${encodeURIComponent(city.trim() || 'Lahore')}`,
     ),
+
+  getAdminDataQuality: () =>
+    request<DataQualityReport>('/admin/reports/data-quality', { auth: true }),
+
+  getBuyerSummary: () =>
+    request<BuyerSummaryResponse>('/reports/buyer-summary', { auth: true }),
+
+  getSupplyDemand: () => request<SupplyDemandItem[]>('/reports/supply-demand'),
+
+  adminListListings: () =>
+    request<CropListing[]>('/listings/admin/all', { auth: true }),
+
+  adminModerateListingStatus: (id: number, status: ListingStatus) =>
+    request<CropListing>(`/listings/admin/${id}/status`, {
+      method: 'PATCH',
+      auth: true,
+      body: JSON.stringify({ status }),
+    }),
+
+  getTrustScore: (userId: number) =>
+    request<TrustScoreResponse>(`/trust/score/${userId}`),
+
+  getUserReviews: (userId: number) =>
+    request<UserReviewItem[]>(`/trust/reviews/${userId}`),
+
+  createReview: (payload: { offerId: number; rating: number; comment?: string }) =>
+    request<UserReviewItem>('/trust/reviews', {
+      method: 'POST',
+      auth: true,
+      body: JSON.stringify(payload),
+    }),
+
+  createDispute: (payload: {
+    targetType: 'listing' | 'offer' | 'user';
+    targetId: number;
+    reason: string;
+    details?: string;
+  }) =>
+    request<DisputeReportItem>('/trust/disputes', {
+      method: 'POST',
+      auth: true,
+      body: JSON.stringify(payload),
+    }),
+
+  getMyDisputes: () =>
+    request<DisputeReportItem[]>('/trust/disputes/my', { auth: true }),
+
+  adminListDisputes: (status?: DisputeStatus) =>
+    request<DisputeReportItem[]>(
+      `/admin/trust/disputes${status ? `?status=${status}` : ''}`,
+      { auth: true },
+    ),
+
+  adminUpdateDispute: (
+    id: number,
+    payload: { status: DisputeStatus; adminNote?: string },
+  ) =>
+    request<DisputeReportItem>(`/admin/trust/disputes/${id}`, {
+      method: 'PATCH',
+      auth: true,
+      body: JSON.stringify(payload),
+    }),
+
+  getInventory: () =>
+    request<FarmInventoryItem[]>('/inventory', { auth: true }),
+
+  createInventoryItem: (payload: {
+    cropId: number;
+    unitId: number;
+    grade?: string;
+    totalQuantity: number;
+    soldQuantity?: number;
+    harvestDate?: string;
+    expectedSellDate?: string;
+    storageNote?: string;
+  }) =>
+    request<FarmInventoryItem>('/inventory', {
+      method: 'POST',
+      auth: true,
+      body: JSON.stringify(payload),
+    }),
+
+  updateInventoryItem: (
+    id: number,
+    payload: {
+      grade?: string;
+      totalQuantity?: number;
+      soldQuantity?: number;
+      harvestDate?: string;
+      expectedSellDate?: string;
+      storageNote?: string;
+    },
+  ) =>
+    request<FarmInventoryItem>(`/inventory/${id}`, {
+      method: 'PATCH',
+      auth: true,
+      body: JSON.stringify(payload),
+    }),
+
+  deleteInventoryItem: (id: number) =>
+    request<{ deleted: true; id: number }>(`/inventory/${id}`, {
+      method: 'DELETE',
+      auth: true,
+    }),
 };
 
 export interface UserSavedItem {

@@ -149,4 +149,29 @@ describe('Marketplace — Offer Status Transition Rules', () => {
       false,
     );
   });
+
+  it('allows accepted offers to transition to completed and blocks further changes once completed', () => {
+    const completeRes = validateOfferTransition({
+      currentStatus: OfferStatus.ACCEPTED,
+      action: 'complete',
+      actorId: farmerId,
+      farmerId,
+      buyerId,
+      lastActionById: farmerId,
+      isExpired: false,
+    });
+    assert.equal(completeRes.allowed, true);
+    assert.equal(completeRes.nextStatus, OfferStatus.COMPLETED);
+
+    const afterComplete = validateOfferTransition({
+      currentStatus: OfferStatus.COMPLETED,
+      action: 'withdraw',
+      actorId: buyerId,
+      farmerId,
+      buyerId,
+      lastActionById: farmerId,
+      isExpired: false,
+    });
+    assert.equal(afterComplete.allowed, false);
+  });
 });

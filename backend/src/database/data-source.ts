@@ -12,6 +12,9 @@ export const dataSourceOptions: DataSourceOptions = {
   timezone: 'Z',
   synchronize: false,
   logging: process.env.DB_LOGGING === 'true',
+  extra: {
+    allowPublicKeyRetrieval: true,
+  },
   entities: [__dirname + '/../**/*.entity{.ts,.js}'],
   migrations: [__dirname + '/migrations/*{.ts,.js}'],
 };

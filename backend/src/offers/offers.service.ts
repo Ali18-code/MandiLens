@@ -48,6 +48,7 @@ export interface OfferView {
   note: string | null;
   status: OfferStatus;
   lastActionById: number;
+  completedAt: string | null;
   createdAt: string;
   updatedAt: string;
   listing: {
@@ -330,6 +331,10 @@ export class OffersService {
         await manager.save(CropListing, listing);
       }
 
+      if (dto.action === 'complete') {
+        offer.completedAt = now;
+      }
+
       offer.status = nextStatus;
       offer.lastActionById = actorId;
       if (dto.note !== undefined) {
@@ -458,6 +463,7 @@ export class OffersService {
       note: entity.note,
       status: entity.status,
       lastActionById: entity.lastActionById,
+      completedAt: entity.completedAt ? entity.completedAt.toISOString() : null,
       createdAt: entity.createdAt.toISOString(),
       updatedAt: entity.updatedAt.toISOString(),
       listing: {

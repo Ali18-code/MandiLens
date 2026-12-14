@@ -1,4 +1,4 @@
-import { Camera, X } from 'lucide-react';
+import { Camera, CheckCircle2, Star, X } from 'lucide-react';
 import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { WhatsAppLogo } from '../../components/BrandIcons';
@@ -8,6 +8,7 @@ import { useI18n } from '../../i18n/I18nContext';
 import {
   apiClient,
   resolveUploadUrl,
+  type BuyerSummaryResponse,
   type Crop,
   type CropListing,
   type ListingStatus,
@@ -17,8 +18,113 @@ import {
 } from '../../services/apiClient';
 import type { SavedBuyerSearch } from '../../pages/MarketplacePage';
 
+function OfferReviewInline({ offerId, lang }: { offerId: number; lang: 'en' | 'ur' }) {
+  const { showToast } = useToast();
+  const [open, setOpen] = useState(false);
+  const [rating, setRating] = useState(5);
+  const [comment, setComment] = useState('');
+  const [done, setDone] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  if (done) {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-md bg-agri-100 px-2.5 py-1 text-xs font-semibold text-agri-800">
+        <CheckCircle2 className="h-3.5 w-3.5" />
+        <span>{lang === 'ur' ? 'تبصرہ محفوظ ہو گیا' : 'Review Submitted'}</span>
+      </span>
+    );
+  }
+
+  if (!open) {
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="inline-flex items-center gap-1 rounded-md border border-gold-500/40 bg-gold-100 px-3 py-1.5 text-xs font-semibold text-gold-600 hover:bg-gold-500/20"
+      >
+        <Star className="h-3.5 w-3.5 fill-current" />
+        <span>{lang === 'ur' ? 'تصدیق شدہ تبصرہ لکھیں' : 'Leave Verified Review'}</span>
+      </button>
+    );
+  }
+
+  return (
+    <form
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setBusy(true);
+        try {
+          await apiClient.createReview({
+            offerId,
+            rating,
+            comment: comment.trim() || undefined,
+          });
+          setDone(true);
+          showToast(
+            lang === 'ur'
+              ? 'آپ کا تصدیق شدہ تبصرہ محفوظ ہو گیا۔'
+              : 'Verified review submitted & Trust Score updated.',
+            'success',
+          );
+        } catch (err) {
+          showToast(
+            err instanceof Error ? err.message : 'Unable to submit review.',
+            'error',
+          );
+        } finally {
+          setBusy(false);
+        }
+      }}
+      className="flex w-full flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-white p-2.5 text-xs"
+    >
+      <div className="flex items-center gap-0.5">
+        {[1, 2, 3, 4, 5].map((star) => (
+          <button
+            key={star}
+            type="button"
+            aria-label={`${star} stars`}
+            onClick={() => setRating(star)}
+            className="p-0.5 text-gold-600"
+          >
+            <Star
+              className={`h-4 w-4 ${star <= rating ? 'fill-current' : 'opacity-30'}`}
+            />
+          </button>
+        ))}
+      </div>
+      <input
+        type="text"
+        value={comment}
+        onChange={(e) => setComment(e.target.value)}
+        placeholder={
+          lang === 'ur'
+            ? 'اپنا تجربہ لکھیں (اختیاری)...'
+            : 'Brief review comment (optional)...'
+        }
+        className="min-w-44 flex-1 rounded-md border border-slate-300 px-2.5 py-1 text-xs"
+      />
+      <button
+        type="submit"
+        disabled={busy}
+        className="rounded-md bg-agri-800 px-3 py-1 text-xs font-semibold text-white hover:bg-agri-700 disabled:opacity-60"
+      >
+        {busy ? '...' : lang === 'ur' ? 'محفوظ کریں' : 'Submit'}
+      </button>
+      <button
+        type="button"
+        onClick={() => setOpen(false)}
+        className="rounded-md border border-slate-300 px-2.5 py-1 text-xs text-ink-muted"
+      >
+        {lang === 'ur' ? 'بند' : 'Cancel'}
+      </button>
+    </form>
+  );
+}
+
 function offerStatusClass(status: OfferStatus): string {
   switch (status) {
+    case 'completed':
+      return 'bg-emerald-100 text-emerald-800';
     case 'accepted':
       return 'bg-agri-100 text-agri-800';
     case 'submitted':
@@ -296,7 +402,7 @@ export function FarmerMarketplacePanel() {
 
   const handleOfferResponse = async (
     offerId: number,
-    action: 'accept' | 'reject' | 'counter',
+    action: 'accept' | 'reject' | 'counter' | 'complete',
   ) => {
     setError(null);
     setNotice(null);
@@ -962,25 +1068,46 @@ export function FarmerMarketplacePanel() {
                     </div>
                   )}
 
-                  {offer.status === 'accepted' && (
+                  {(offer.status === 'accepted' || offer.status === 'completed') && (
                     <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-200 pt-3">
-                      <a
-                        href={`https://wa.me/${
-                          offer.buyer.phone
-                            ? offer.buyer.phone.replace(/[^0-9]/g, '').replace(/^0/, '92')
-                            : ''
-                        }?text=${encodeURIComponent(
-                          lang === 'ur'
-                            ? `السلام علیکم ${offer.buyer.name}، منڈی لینز پر آفر #${offer.id} منظور ہو گئی ہے: ${offer.listing.cropNameEn} (${offer.quantity} ${offer.listing.unitCode}) @ PKR ${offer.offeredPrice.toLocaleString()} — کل PKR ${offer.totalValue.toLocaleString()}۔`
-                            : `Salam ${offer.buyer.name}, Offer #${offer.id} on MandiLens is accepted: ${offer.listing.cropNameEn} (${offer.quantity} ${offer.listing.unitCode}) at PKR ${offer.offeredPrice.toLocaleString()} (Total PKR ${offer.totalValue.toLocaleString()}). Let's coordinate pickup.`,
-                        )}`}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1.5 rounded-md bg-agri-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-agri-700"
-                      >
-                        <WhatsAppLogo className="h-3.5 w-3.5" />
-                        <span>{t('whatsappOfferBtn')}</span>
-                      </a>
+                      {offer.status === 'accepted' && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void handleOfferResponse(offer.id, 'complete')
+                            }
+                            className="inline-flex items-center gap-1.5 rounded-md bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800"
+                          >
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            <span>
+                              {lang === 'ur'
+                                ? 'سودا مکمل نشان زد کریں'
+                                : 'Mark Deal Completed'}
+                            </span>
+                          </button>
+                          <a
+                            href={`https://wa.me/${
+                              offer.buyer.phone
+                                ? offer.buyer.phone.replace(/[^0-9]/g, '').replace(/^0/, '92')
+                                : ''
+                            }?text=${encodeURIComponent(
+                              lang === 'ur'
+                                ? `السلام علیکم ${offer.buyer.name}، منڈی لینز پر آفر #${offer.id} منظور ہو گئی ہے: ${offer.listing.cropNameEn} (${offer.quantity} ${offer.listing.unitCode}) @ PKR ${offer.offeredPrice.toLocaleString()} — کل PKR ${offer.totalValue.toLocaleString()}۔`
+                                : `Salam ${offer.buyer.name}, Offer #${offer.id} on MandiLens is accepted: ${offer.listing.cropNameEn} (${offer.quantity} ${offer.listing.unitCode}) at PKR ${offer.offeredPrice.toLocaleString()} (Total PKR ${offer.totalValue.toLocaleString()}). Let's coordinate pickup.`,
+                            )}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1.5 rounded-md bg-agri-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-agri-700"
+                          >
+                            <WhatsAppLogo className="h-3.5 w-3.5" />
+                            <span>{t('whatsappOfferBtn')}</span>
+                          </a>
+                        </>
+                      )}
+                      {offer.status === 'completed' && (
+                        <OfferReviewInline offerId={offer.id} lang={lang} />
+                      )}
                     </div>
                   )}
 
@@ -1021,6 +1148,9 @@ export function BuyerMarketplacePanel() {
   const { user } = useAuth();
   const { lang, t } = useI18n();
   const [offers, setOffers] = useState<OfferItem[]>([]);
+  const [buyerSummary, setBuyerSummary] = useState<BuyerSummaryResponse | null>(
+    null,
+  );
   const [recentListings, setRecentListings] = useState<CropListing[]>([]);
   const [savedSearches, setSavedSearches] = useState<SavedBuyerSearch[]>(() => {
     try {
@@ -1038,13 +1168,16 @@ export function BuyerMarketplacePanel() {
     setLoading(true);
     setError(null);
     try {
-      const [offersData, listingsData, dbSaved] = await Promise.all([
-        apiClient.getMyOffers(),
-        apiClient.getListings().catch(() => []),
-        apiClient.getSavedItems('buyer_search').catch(() => []),
-      ]);
+      const [offersData, listingsData, dbSaved, summaryData] =
+        await Promise.all([
+          apiClient.getMyOffers(),
+          apiClient.getListings().catch(() => []),
+          apiClient.getSavedItems('buyer_search').catch(() => []),
+          apiClient.getBuyerSummary().catch(() => null),
+        ]);
       setOffers(offersData);
       setRecentListings(listingsData.slice(0, 4));
+      setBuyerSummary(summaryData);
       if (dbSaved.length > 0) {
         setSavedSearches(
           dbSaved.map((r) => ({
@@ -1096,7 +1229,7 @@ export function BuyerMarketplacePanel() {
 
   const handleAction = async (
     offerId: number,
-    action: 'accept' | 'reject' | 'withdraw',
+    action: 'accept' | 'reject' | 'withdraw' | 'complete',
   ) => {
     setError(null);
     setNotice(null);
@@ -1146,6 +1279,75 @@ export function BuyerMarketplacePanel() {
           </p>
         </div>
       </section>
+
+      {buyerSummary &&
+        (buyerSummary.cropPurchases.length > 0 ||
+          buyerSummary.topSuppliers.length > 0) && (
+          <section className="grid gap-4 md:grid-cols-2">
+            {buyerSummary.cropPurchases.length > 0 && (
+              <div className="rounded-2xl border border-slate-200 bg-white p-5">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-sm font-bold text-ink">
+                    {lang === 'ur'
+                      ? 'فصل کے لحاظ سے خریداری تاریخ'
+                      : 'Purchase History by Crop'}
+                  </h2>
+                  <span
+                    dir="ltr"
+                    className="text-xs font-bold tabular-nums text-agri-800"
+                  >
+                    PKR {buyerSummary.totalSpendPkr.toLocaleString()}
+                  </span>
+                </div>
+                <ul className="mt-3 space-y-1.5 text-xs">
+                  {buyerSummary.cropPurchases.map((cp) => (
+                    <li
+                      key={`${cp.cropName}-${cp.unitCode}`}
+                      className="flex items-center justify-between rounded-lg bg-surface px-3 py-2"
+                    >
+                      <span className="font-semibold text-ink">
+                        {cp.cropName} ({cp.totalQty} {cp.unitCode})
+                      </span>
+                      <span
+                        dir="ltr"
+                        className="font-bold tabular-nums text-agri-800"
+                      >
+                        avg PKR {cp.avgPricePerUnit.toLocaleString()}/{cp.unitCode}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {buyerSummary.topSuppliers.length > 0 && (
+              <div className="rounded-2xl border border-slate-200 bg-white p-5">
+                <h2 className="text-sm font-bold text-ink">
+                  {lang === 'ur' ? 'نمایاں سپلائرز' : 'Top Farmer Suppliers'}
+                </h2>
+                <ul className="mt-3 space-y-1.5 text-xs">
+                  {buyerSummary.topSuppliers.map((sup) => (
+                    <li
+                      key={sup.farmerName}
+                      className="flex items-center justify-between rounded-lg bg-surface px-3 py-2"
+                    >
+                      <span className="font-semibold text-ink">
+                        {sup.farmerName} ({sup.deals}{' '}
+                        {lang === 'ur' ? 'سودے' : 'deals'})
+                      </span>
+                      <span
+                        dir="ltr"
+                        className="font-bold tabular-nums text-agri-800"
+                      >
+                        PKR {sup.totalSpendPkr.toLocaleString()}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </section>
+        )}
 
       {savedSearches.length > 0 && (
         <section className="rounded-2xl border border-slate-200 bg-white p-5">
@@ -1349,21 +1551,40 @@ export function BuyerMarketplacePanel() {
                   </div>
                 )}
 
-                {offer.status === 'accepted' && (
+                {(offer.status === 'accepted' || offer.status === 'completed') && (
                   <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-200 pt-3">
-                    <a
-                      href={`https://wa.me/?text=${encodeURIComponent(
-                        lang === 'ur'
-                          ? `السلام علیکم ${offer.listing.farmerName}، منڈی لینز پر ہماری منظور شدہ آفر #${offer.id} (${offer.listing.cropNameEn}، ${offer.quantity} ${offer.listing.unitCode} @ PKR ${offer.offeredPrice.toLocaleString()}) کی ترسیل طے کرنی ہے۔`
-                          : `Salam ${offer.listing.farmerName}, coordinating pickup for our accepted MandiLens Offer #${offer.id}: ${offer.listing.cropNameEn} (${offer.quantity} ${offer.listing.unitCode}) at PKR ${offer.offeredPrice.toLocaleString()} (Total PKR ${offer.totalValue.toLocaleString()}).`,
-                      )}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1.5 rounded-md bg-agri-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-agri-700"
-                    >
-                      <WhatsAppLogo className="h-3.5 w-3.5" />
-                      <span>{t('whatsappOfferBtn')}</span>
-                    </a>
+                    {offer.status === 'accepted' && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => void handleAction(offer.id, 'complete')}
+                          className="inline-flex items-center gap-1.5 rounded-md bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800"
+                        >
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                          <span>
+                            {lang === 'ur'
+                              ? 'سودا مکمل نشان زد کریں'
+                              : 'Mark Deal Completed'}
+                          </span>
+                        </button>
+                        <a
+                          href={`https://wa.me/?text=${encodeURIComponent(
+                            lang === 'ur'
+                              ? `السلام علیکم ${offer.listing.farmerName}، منڈی لینز پر ہماری منظور شدہ آفر #${offer.id} (${offer.listing.cropNameEn}، ${offer.quantity} ${offer.listing.unitCode} @ PKR ${offer.offeredPrice.toLocaleString()}) کی ترسیل طے کرنی ہے۔`
+                              : `Salam ${offer.listing.farmerName}, coordinating pickup for our accepted MandiLens Offer #${offer.id}: ${offer.listing.cropNameEn} (${offer.quantity} ${offer.listing.unitCode}) at PKR ${offer.offeredPrice.toLocaleString()} (Total PKR ${offer.totalValue.toLocaleString()}).`,
+                          )}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1.5 rounded-md bg-agri-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-agri-700"
+                        >
+                          <WhatsAppLogo className="h-3.5 w-3.5" />
+                          <span>{t('whatsappOfferBtn')}</span>
+                        </a>
+                      </>
+                    )}
+                    {offer.status === 'completed' && (
+                      <OfferReviewInline offerId={offer.id} lang={lang} />
+                    )}
                   </div>
                 )}
 

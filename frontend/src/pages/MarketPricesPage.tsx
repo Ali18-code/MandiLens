@@ -1,3 +1,4 @@
+import { Printer } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { PriceAlertsPanel } from '../features/alerts/PriceAlertsPanel';
@@ -181,14 +182,25 @@ export function MarketPricesPage() {
             <h1 className="text-2xl font-bold text-ink">{t('pricesTitle')}</h1>
             <p className="mt-1 text-sm text-ink-muted">{t('pricesSubtitle')}</p>
           </div>
-          <button
-            type="button"
-            disabled={prices.length === 0}
-            onClick={exportCsv}
-            className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-ink hover:bg-slate-50 disabled:opacity-50"
-          >
-            {t('exportCsv')} ({prices.length})
-          </button>
+          <div className="flex flex-wrap items-center gap-2 no-print">
+            <button
+              type="button"
+              disabled={prices.length === 0}
+              onClick={exportCsv}
+              className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-ink hover:bg-slate-50 disabled:opacity-50"
+            >
+              {t('exportCsv')} ({prices.length})
+            </button>
+            <button
+              type="button"
+              disabled={prices.length === 0}
+              onClick={() => window.print()}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-agri-800 px-3.5 py-2 text-xs font-semibold text-white hover:bg-agri-700 disabled:opacity-50"
+            >
+              <Printer className="h-3.5 w-3.5" />
+              <span>{t('printPdfSheet')}</span>
+            </button>
+          </div>
         </div>
 
         <div className="mt-4 rounded-lg border border-agri-700/20 bg-agri-100/70 px-4 py-2.5 text-xs text-ink">

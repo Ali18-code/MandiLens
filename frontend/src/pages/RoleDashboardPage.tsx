@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
+import { AdminModerationPanel } from '../features/admin/AdminModerationPanel';
 import { useAuth } from '../features/auth/AuthContext';
+import { FarmInventoryPanel } from '../features/inventory/FarmInventoryPanel';
 import { useI18n } from '../i18n/I18nContext';
 import {
   BuyerMarketplacePanel,
@@ -22,7 +24,13 @@ import {
   type VerificationStatus,
 } from '../services/apiClient';
 
-type AdminTab = 'overview' | 'prices' | 'users' | 'crops' | 'mandis';
+type AdminTab =
+  | 'overview'
+  | 'prices'
+  | 'moderation'
+  | 'users'
+  | 'crops'
+  | 'mandis';
 
 function priceStatusClass(status: PriceObservationStatus): string {
   switch (status) {
@@ -580,7 +588,70 @@ export function RoleDashboardPage({ role }: { role: UserRole }) {
         </section>
       )}
 
+      {role === 'farmer' &&
+        farmerSummary?.cropPerformance &&
+        farmerSummary.cropPerformance.length > 0 && (
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+            <h2 className="text-base font-bold text-ink">
+              {lang === 'ur'
+                ? 'فصل کے لحاظ سے فروخت کی کارکردگی'
+                : 'Crop-Wise Selling Performance'}
+            </h2>
+            <div className="mt-3 overflow-x-auto rounded-xl border border-slate-200">
+              <table className="w-full border-collapse text-start text-xs">
+                <thead className="border-b border-slate-200 bg-surface/80 text-[11px] font-semibold uppercase text-ink-muted">
+                  <tr>
+                    <th className="px-3 py-2 text-start">
+                      {lang === 'ur' ? 'فصل' : 'Crop'}
+                    </th>
+                    <th className="px-3 py-2 text-end">
+                      {lang === 'ur' ? 'سودے' : 'Deals'}
+                    </th>
+                    <th className="px-3 py-2 text-end">
+                      {lang === 'ur' ? 'کل مقدار' : 'Total Qty'}
+                    </th>
+                    <th className="px-3 py-2 text-end">
+                      {lang === 'ur' ? 'اوسط قیمت' : 'Avg Price'}
+                    </th>
+                    <th className="px-3 py-2 text-end">
+                      {lang === 'ur' ? 'کل آمدنی' : 'Total Value'}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {farmerSummary.cropPerformance.map((cp) => (
+                    <tr key={`${cp.cropName}-${cp.unitCode}`}>
+                      <td className="px-3 py-2 font-semibold text-ink">
+                        {cp.cropName}
+                      </td>
+                      <td className="px-3 py-2 text-end tabular-nums">
+                        {cp.deals}
+                      </td>
+                      <td className="px-3 py-2 text-end tabular-nums">
+                        <span dir="ltr">
+                          {cp.totalQty} {cp.unitCode}
+                        </span>
+                      </td>
+                      <td className="px-3 py-2 text-end tabular-nums text-ink-muted">
+                        <span dir="ltr">
+                          PKR {cp.avgPricePerUnit.toLocaleString()}/{cp.unitCode}
+                        </span>
+                      </td>
+                      <td className="px-3 py-2 text-end font-bold tabular-nums text-agri-800">
+                        <span dir="ltr">
+                          PKR {cp.totalRevenuePkr.toLocaleString()}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )}
+
       {role === 'farmer' && <FarmerMarketplacePanel />}
+      {role === 'farmer' && <FarmInventoryPanel />}
       {role === 'buyer' && <BuyerMarketplacePanel />}
 
       {role === 'reporter' && (
@@ -850,6 +921,13 @@ export function RoleDashboardPage({ role }: { role: UserRole }) {
                     label:
                       lang === 'ur' ? 'قیمتوں کی تصدیق' : 'Price Verification',
                   },
+                  {
+                    id: 'moderation',
+                    label:
+                      lang === 'ur'
+                        ? 'نگرانی اور کوالٹی'
+                        : 'Moderation & Quality',
+                  },
                   { id: 'users', label: lang === 'ur' ? 'صارفین' : 'Users' },
                   {
                     id: 'crops',
@@ -972,6 +1050,109 @@ export function RoleDashboardPage({ role }: { role: UserRole }) {
                     </div>
                   </div>
 
+                  {/* Platform BI Analytics Row */}
+                  <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                    <div className="rounded-xl border border-slate-200 bg-surface p-4">
+                      <p className="text-xs font-medium uppercase text-ink-muted">
+                        {lang === 'ur'
+                          ? 'فعال کسان / خریدار'
+                          : 'Active Farmers / Buyers'}
+                      </p>
+                      <p className="mt-1 text-xl font-bold tabular-nums text-ink">
+                        {adminOverview.metrics.activeFarmers ?? 0} /{' '}
+                        {adminOverview.metrics.activeBuyers ?? 0}
+                      </p>
+                    </div>
+                    <div className="rounded-xl border border-slate-200 bg-surface p-4">
+                      <p className="text-xs font-medium uppercase text-ink-muted">
+                        {lang === 'ur' ? 'مکمل سودے' : 'Completed Transactions'}
+                      </p>
+                      <p className="mt-1 text-xl font-bold tabular-nums text-agri-800">
+                        {adminOverview.metrics.completedOffers ?? 0}
+                      </p>
+                    </div>
+                    <div className="rounded-xl border border-slate-200 bg-surface p-4">
+                      <p className="text-xs font-medium uppercase text-ink-muted">
+                        {lang === 'ur' ? 'فعال تنازعات' : 'Open Disputes'}
+                      </p>
+                      <p className="mt-1 text-xl font-bold tabular-nums text-red-700">
+                        {adminOverview.metrics.openDisputes ?? 0}
+                      </p>
+                    </div>
+                    <div className="rounded-xl border border-slate-200 bg-surface p-4">
+                      <p className="text-xs font-medium uppercase text-ink-muted">
+                        {lang === 'ur'
+                          ? 'اوسط پیشکش جواب وقت'
+                          : 'Avg Offer Response Time'}
+                      </p>
+                      <p className="mt-1 text-xl font-bold tabular-nums text-ink">
+                        {adminOverview.metrics.avgOfferResponseHours !== null &&
+                        adminOverview.metrics.avgOfferResponseHours !==
+                          undefined
+                          ? `${adminOverview.metrics.avgOfferResponseHours}h`
+                          : '—'}
+                      </p>
+                    </div>
+                  </div>
+
+                  {((adminOverview.mostListedCrops &&
+                    adminOverview.mostListedCrops.length > 0) ||
+                    (adminOverview.mostActiveMandis &&
+                      adminOverview.mostActiveMandis.length > 0)) && (
+                    <div className="grid gap-4 md:grid-cols-2">
+                      {adminOverview.mostListedCrops &&
+                        adminOverview.mostListedCrops.length > 0 && (
+                          <div className="rounded-xl border border-slate-200 bg-surface p-4 text-xs">
+                            <h3 className="font-bold text-ink">
+                              {lang === 'ur'
+                                ? 'سب سے زیادہ لسٹ کی گئی فصلیں'
+                                : 'Most Listed Crops'}
+                            </h3>
+                            <ul className="mt-2 space-y-1.5">
+                              {adminOverview.mostListedCrops.map((c) => (
+                                <li
+                                  key={c.cropName}
+                                  className="flex justify-between rounded bg-white px-2.5 py-1.5"
+                                >
+                                  <span className="font-medium text-ink">
+                                    {c.cropName}
+                                  </span>
+                                  <span className="font-bold text-agri-800">
+                                    {c.count}
+                                  </span>
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
+                      {adminOverview.mostActiveMandis &&
+                        adminOverview.mostActiveMandis.length > 0 && (
+                          <div className="rounded-xl border border-slate-200 bg-surface p-4 text-xs">
+                            <h3 className="font-bold text-ink">
+                              {lang === 'ur'
+                                ? 'سب سے زیادہ فعال منڈیاں'
+                                : 'Most Active Mandis (Verified Data)'}
+                            </h3>
+                            <ul className="mt-2 space-y-1.5">
+                              {adminOverview.mostActiveMandis.map((m) => (
+                                <li
+                                  key={m.mandiName}
+                                  className="flex justify-between rounded bg-white px-2.5 py-1.5"
+                                >
+                                  <span className="font-medium text-ink">
+                                    {m.mandiName}
+                                  </span>
+                                  <span className="font-bold text-agri-800">
+                                    {m.observations}
+                                  </span>
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
+                    </div>
+                  )}
+
                   <div>
                     <h2 className="text-base font-bold text-ink">
                       {lang === 'ur'
@@ -1026,6 +1207,8 @@ export function RoleDashboardPage({ role }: { role: UserRole }) {
               )}
             </div>
           )}
+
+          {adminTab === 'moderation' && <AdminModerationPanel />}
 
           {adminTab === 'prices' && (
             <div className="mt-5 space-y-4">
